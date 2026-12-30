@@ -209,6 +209,14 @@ void main() {
     );
   });
 
+  test('a refused socket upgrade tells the client the connection closes',
+      () async {
+    for (final path in ['/ws/member', '/ws/nope']) {
+      final (response, _) = await send('GET', path, headers: upgrade);
+      expect(response.persistentConnection, isFalse, reason: path);
+    }
+  });
+
   test('onError still answers with its own response', () async {
     final (response, body) = await send('GET', '/boom', to: hooked);
     expect(response.statusCode, 503);

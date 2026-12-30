@@ -5,6 +5,9 @@ All notable changes to this project are documented here. This project follows
 
 ## 2.0.0-dev.8 (unreleased)
 
+- A refused socket upgrade now answers with `Connection: close`. `dart:io` closes
+  that connection anyway, so a client or proxy that tried to reuse it could
+  lose its next request.
 ### Removed
 - **`@Json` is gone** (breaking). JSON conversion is discovered from the route
   signatures, the way Spring does with Jackson: the type of every `@Body()`

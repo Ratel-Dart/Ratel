@@ -198,14 +198,14 @@ class RatelServer {
   Future<void> _upgrade(HttpRequest request, JwtValidator? jwtValidator) async {
     final route = registry.socketFor(request.uri.path);
     if (route == null) {
-      await ProblemDetails.of(const NotFoundException()).send(request.response);
+      await _refuse(request, ProblemDetails.of(const NotFoundException()));
       return;
     }
     final ctx = RequestContext(request, registry: registry, limits: limits);
     try {
       final refusal = await _authorizeSocket(route, ctx, jwtValidator);
       if (refusal != null) {
-        await refusal.send(request.response);
+        await _refuse(request, refusal);
         return;
       }
       final socket = await WebSocketTransformer.upgrade(request);
@@ -214,6 +214,11 @@ class RatelServer {
       RatelLogger.instance
           .severe('Failed to handle a socket upgrade', e, stackTrace);
     }
+  }
+
+  Future<void> _refuse(HttpRequest request, Response refusal) {
+    request.response.persistentConnection = false;
+    return refusal.send(request.response);
   }
 
   Future<Response?> _authorizeSocket(
