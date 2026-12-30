@@ -1,4 +1,5 @@
-import '../dependency_injector/injector.dart';
+import '../dependency_injector/injection_scope.dart';
+import '../dependency_injector/server_injection.dart';
 import '../routing/parameter_location.dart';
 import '../routing/route.dart';
 import '../routing/route_parameter.dart';
@@ -11,10 +12,13 @@ final class RouteBinder {
 
   final RatelRegistry registry;
 
+  late final InjectionScope _standalone =
+      ServerInjection.of(registry.manifest).scope;
+
+  InjectionScope get _injection => InjectionScope.current ?? _standalone;
+
   void bind<C extends Object>(ControllerDefinition<C> definition) {
-    C? instance;
-    C controller() => instance ??= _create(definition);
-    registry.registerControllerCheck(() => _ensureCreatable(definition));
+    final type = definition.type;
 
     for (final route in definition.routes) {
       registry.register(Route(
@@ -33,7 +37,10 @@ final class RouteBinder {
             ctx,
             registry.codecs,
           );
-          return await route.invoke(controller(), arguments);
+          return await route.invoke(
+            _injection.controller(type) as C,
+            arguments,
+          );
         },
       ));
     }
@@ -47,33 +54,16 @@ final class RouteBinder {
             webSocket,
             ctx,
           );
-          await socket.invoke(controller(), arguments);
+          await socket.invoke(
+            _injection.controller(type) as C,
+            arguments,
+          );
         },
         isProtected: socket.isProtected,
         requiredRoles: socket.requiredRoles,
       );
     }
   }
-
-  static C _create<C extends Object>(ControllerDefinition<C> definition) {
-    final injector = Injector();
-    if (injector.contains<C>()) return injector.get<C>();
-    final create = definition.create;
-    if (create != null) return create();
-    throw StateError(_unregistered(C));
-  }
-
-  static void _ensureCreatable<C extends Object>(
-    ControllerDefinition<C> definition,
-  ) {
-    if (Injector().contains<C>() || definition.create != null) return;
-    throw StateError(_unregistered(C));
-  }
-
-  static String _unregistered(Type controller) =>
-      'Controller $controller has no constructor Ratel can call without '
-      'arguments. Register it in Bindings.dependencies() with '
-      'Injector().put<$controller>(() => $controller(...)).';
 
   static bool _isRequestParameter(RouteParameter parameter) =>
       switch (parameter.location) {

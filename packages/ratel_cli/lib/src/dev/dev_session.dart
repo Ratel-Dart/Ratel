@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../engine/diagnostics/diagnostic_printer.dart';
-import '../engine/model/generation_mode.dart';
 import '../engine/output_writer.dart';
 import '../project/prepared_project.dart';
 import '../project/pub_get.dart';
@@ -68,7 +67,7 @@ final class DevSession {
       return;
     }
 
-    final run = prepared.generation(GenerationMode.dev);
+    final run = prepared.generation();
     final result = await run.run();
     if (result.diagnostics.isNotEmpty) {
       stdout.writeln(

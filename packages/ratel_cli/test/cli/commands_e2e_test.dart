@@ -9,7 +9,9 @@ import 'package:ratel_cli/src/process/dart_sdk.dart';
 import 'package:test/test.dart';
 
 import '../support/cli_harness.dart';
+import '../support/scratch_advice.dart';
 import '../support/scratch_entities.dart';
+import '../support/scratch_platform.dart';
 
 void main() {
   late Directory workspace;
@@ -20,6 +22,8 @@ void main() {
     workspace = await Directory.systemTemp.createTemp('ratel_e2e');
     cli = await CliHarness.compile(workspace);
     app = await cli.scaffold(workspace);
+    ScratchAdvice.writeInto(app);
+    ScratchPlatform.writeInto(app);
   });
 
   tearDownAll(() async {
@@ -63,6 +67,11 @@ void main() {
         () async => (await CliHarness.get(port, '/hello'))?.$1 == 200);
     final (_, body) = (await CliHarness.get(port, '/hello?name=Ada'))!;
     expect(jsonDecode(body), {'message': 'Hello, Ada!'});
+    expect(await CliHarness.get(port, '/advice'), (200, ScratchAdvice.real));
+    expect(
+      await CliHarness.get(port, '/platform'),
+      (200, ScratchPlatform.expected(isNative: true)),
+    );
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('plain dart run refuses to serve without the CLI', () async {
@@ -76,8 +85,12 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('ratel test wires the routes where plain dart test cannot', () async {
-    final wired = await cli.run(['test'], workingDirectory: app.path);
+    final wired = await cli.run(
+      ['test', '--', '--reporter=expanded'],
+      workingDirectory: app.path,
+    );
     expect(wired.exitCode, 0, reason: '${wired.stdout}${wired.stderr}');
+    expect('${wired.stdout}', contains('+3'));
     final wrapper = File(p.join(app.path, '.dart_tool', 'ratel', 'test',
         'suites', 'test', 'hello_test.dart'));
     expect(wrapper.existsSync(), isTrue);
@@ -109,6 +122,11 @@ void main() {
 
     await CliHarness.until(
       () async => (await CliHarness.get(port, '/hello'))?.$1 == 200,
+    );
+
+    expect(
+      await CliHarness.get(port, '/platform'),
+      (200, ScratchPlatform.expected(isNative: false)),
     );
 
     final controller =

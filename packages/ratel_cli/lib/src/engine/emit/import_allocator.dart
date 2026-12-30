@@ -26,10 +26,10 @@ final class ImportAllocator {
           "import '$uri' as $prefix;",
       ];
 
-  String? prefixFor(Uri library) {
+  String? prefixFor(Uri library, {String? name}) {
     if (library.toString() == 'dart:core') return null;
     return _prefixes.putIfAbsent(
-      _uris.resolve(library),
+      _uris.resolve(library, name: name),
       () => 'i${_prefixes.length + 1}',
     );
   }

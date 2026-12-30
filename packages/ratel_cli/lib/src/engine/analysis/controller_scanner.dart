@@ -145,7 +145,7 @@ abstract final class ControllerScanner {
     }
     return ScannedController(
       element: element,
-      isConstructible: ElementQueries.canConstruct(element),
+      takesNoArguments: ElementQueries.takesNoArguments(element),
       routes: routes,
       sockets: sockets,
     );

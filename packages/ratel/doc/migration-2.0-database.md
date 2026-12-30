@@ -35,7 +35,7 @@ dart pub add ratel_orm
 | `RatelServer(database: ratelDatabase)` | `RatelServer(onStartup: driver.open, onShutdown: driver.close, bindings: ...)` |
 | `server.db.query(...)` | `driver.query(...)` on the driver you created |
 | `@Column` fields mapped by reflection | an `@Entity` class mapped by code the `ratel` CLI generates (see [Entities](#entities)) |
-| a repository that found the driver on its own | a repository that takes the driver in its constructor: `UserRepository(driver)` |
+| a repository that found the driver on its own | a repository that takes the driver in its constructor, which Ratel passes in |
 | `repository.connection` (a `postgres` `Connection`) | removed; use `execute(...)` or `driver.query(...)` |
 | `catch` of `package:postgres` exceptions | `catch` of `DatabaseException` and its subclasses |
 
@@ -52,9 +52,7 @@ class AppBindings extends Bindings {
   final RatelDriver driver;
 
   @override
-  void dependencies() {
-    Injector().put<UserRepository>(() => UserRepository(driver));
-  }
+  void dependencies() => Injector().put<RatelDriver>(() => driver);
 }
 
 Future<void> main() async {
@@ -68,6 +66,9 @@ Future<void> main() async {
   await server.startServer();
 }
 ```
+
+The `ratel` CLI builds the repositories, and the services and controllers that
+take them, from that registration.
 
 ## Entities
 
@@ -90,7 +91,7 @@ final class User {
   final String email;
 }
 
-final class UserRepository extends RatelRepository<User, int> {
+class UserRepository extends RatelRepository<User, int> {
   UserRepository(super.driver);
 }
 ```

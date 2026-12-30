@@ -1,17 +1,17 @@
 import 'package:path/path.dart' as p;
 
+import '../analysis/sdk_libraries.dart';
+
 final class ImportUris {
   ImportUris(this.outputDirectory);
 
   final String outputDirectory;
 
-  static const _publicSdkLibraries = {'dart:_http': 'dart:io'};
-
-  String resolve(Uri library) {
+  String resolve(Uri library, {String? name}) {
     final text = library.toString();
-    final public = _publicSdkLibraries[text];
-    if (public != null) return public;
-    if (library.isScheme('dart')) return text;
+    if (library.isScheme('dart')) {
+      return SdkLibraries.importOf(library, name) ?? text;
+    }
     if (library.isScheme('package')) {
       final segments = library.pathSegments;
       if (segments.isNotEmpty && segments.first == 'ratel') {

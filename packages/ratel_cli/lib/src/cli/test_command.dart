@@ -20,12 +20,15 @@ abstract final class TestCommand {
     final forwarded =
         separator < 0 ? const <String>[] : arguments.sublist(separator + 1);
 
-    final prepared =
-        await PreparedProject.prepare(null, needsEntrypoint: false);
+    final prepared = await PreparedProject.prepare(
+      null,
+      mode: GenerationMode.test,
+      needsEntrypoint: false,
+    );
     if (prepared == null) return 1;
     try {
       final root = prepared.project.root;
-      final run = prepared.generation(GenerationMode.test);
+      final run = prepared.generation();
       final result = await run.run();
       if (result.diagnostics.isNotEmpty) {
         stdout.writeln(DiagnosticPrinter.format(result.diagnostics, root));

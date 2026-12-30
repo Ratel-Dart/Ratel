@@ -31,14 +31,14 @@ abstract final class EngineHarness {
     GenerationMode mode = GenerationMode.build,
     bool write = false,
   }) async {
-    final analyzer = ProjectAnalyzer(root: root, sdkPath: DartSdk.root);
+    final analyzer =
+        ProjectAnalyzer(root: root, sdkPath: DartSdk.root, mode: mode);
     try {
       final (:runtimes, :error) = await RuntimeCompatibility.check(analyzer);
       if (runtimes == null) throw StateError('$error');
       final run = GenerationRun(
         analyzer: analyzer,
         packageName: packageName,
-        mode: mode,
         runtimes: runtimes,
         entrypoint: p.join(root, entrypoint),
       );

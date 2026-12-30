@@ -21,7 +21,8 @@ a clean way to build RESTful APIs, with built-in support for:
   plugs in through dependency injection and the startup and shutdown hooks.
   The separate [`ratel_orm`](https://github.com/Ratel-Dart/ratel_orm) package is
   one option.
-- **Dependency injection**
+- **Dependency injection** through plain constructors: controllers, services and
+  repositories are built for you, with no annotation
 - **JWT authentication**
 - **Native binaries**: `ratel build` compiles the whole app ahead of time
 
@@ -706,38 +707,175 @@ final server = RatelServer(
 
 ## Dependency injection
 
-`Injector` holds lazily built singletons. Register factories in a `Bindings`
-subclass and pass it to the server. A controller whose constructor takes
-arguments is registered in the injector too; Ratel builds it from there, and
-builds any other controller through its no-argument constructor:
+Ask for what a class needs in its constructor. Ratel builds every controller,
+and every class of your project that a controller needs, directly or through
+other classes, with no annotation and nothing to register:
+
+```dart
+class UserRepository extends RatelRepository<User, int> {
+  UserRepository(super.driver);
+}
+
+class UserService {
+  const UserService(this.users, {this.clock = const Clock()});
+
+  final UserRepository users;
+  final Clock clock;
+}
+
+@Controller('/users')
+class UserController {
+  UserController(this.service);
+
+  final UserService service;
+}
+```
+
+Each of these classes is built once, when it is first needed, and shared: two
+controllers that take a `UserService` get the same one.
+
+### What to register
+
+Register only what your app creates itself: connections, configuration and the
+implementation of an interface. Do it in a `Bindings` subclass and pass it to
+the server:
 
 ```dart
 class AppBindings extends Bindings {
+  AppBindings(this.driver);
+
+  final RatelDriver driver;
+
   @override
   void dependencies() {
-    Injector().put<UserService>(() => UserService());
-    Injector().put<UserController>(
-      () => UserController(Injector().get<UserService>()),
-    );
+    Injector().put<RatelDriver>(() => driver);
+    Injector().put<Mailer>(() => SmtpMailer(Injector().get<UserService>()));
   }
 }
 
-final server = RatelServer(port: 8080, bindings: AppBindings());
+final server = RatelServer(port: 8080, bindings: AppBindings(driver));
 ```
 
-`startServer` checks every controller after `onStartup` and before it binds the
-port, and throws a `StateError` naming any controller that is neither
-registered nor built with a no-argument constructor.
+Ratel cannot build an abstract, generic or private class, an enum, a class
+without a public unnamed constructor, or anything from another package or the
+SDK. A factory is lazy as well and runs once. It can ask `Injector().get<T>()` for
+anything you registered and for any class of your project that Ratel can build:
+the `ratel` CLI also generates the classes that such a call names in `lib/` or
+next to the entrypoint, so `SmtpMailer` above may need a class that no controller
+takes. `Injector().contains<T>()` answers only for what is registered, not for a
+class that Ratel could build.
 
-`Injector()` returns the ambient injector. A test builds an isolated one with
-`Injector.scoped()` and installs it as `Injector.ambient`.
+For each constructor parameter, the first of these that applies is used:
+
+1. What you registered for its type. If nothing is registered for the exact
+   type and one registered type is a subtype of it, that one is used, so
+   `Injector().put(() => PostgresDriver(...))` also serves a `RatelDriver`
+   parameter. Several matching subtypes are an error. A parameter typed `Object`
+   or `dynamic` matches only a registration of exactly that type. A factory whose
+   type is nullable, such as `put<Cache?>(() => cache)`, answers a nullable
+   parameter, and its `null` gives way to a default value. A parameter that
+   accepts neither is an error at startup.
+2. Its default value, or `null`, when the parameter is optional.
+   `{Retry retry = const Retry(5)}` keeps 5 until a `Retry` is registered, and
+   `{Cache? cache}` stays `null` until a `Cache` is.
+3. The class, built by Ratel.
+4. `null`, when the parameter is nullable.
+
+A required nullable parameter still gets the class whenever Ratel can build it,
+so what that class needs has to be registered. Register `null` to go without it:
+`Injector().put<Cache?>(() => null)`.
+
+A plain value is a `String`, `bool`, `int`, `double`, `num`, `BigInt`,
+`DateTime`, `Duration` or `Uri`. An optional parameter never gets a registered
+one, so `{String title = 'Users'}` keeps its title when you register a connection
+string. For a class that requires one, such as `Retry(this.times)`, register the
+class and not the `int`, which would reach every required `int` parameter of your
+services.
+
+A default value that generated code cannot repeat, such as one with a private
+constructor, always applies: the parameter is left out of the call, so a
+registration does not reach it.
+
+### Errors at startup
+
+`startServer` checks all of this after `onStartup` and before it binds the
+port, without building anything. It throws one `StateError` that lists
+everything missing:
+
+```
+UserController -> UserService -> UserRepository needs RatelDriver, which is not registered. Register it in Bindings.dependencies() with Injector().put<RatelDriver>(() => ...).
+```
+
+What a factory of yours asks `Injector().get` for is only known when it runs, so
+a type missing there fails the first request that needs it, with the same
+message.
+
+Classes that need each other to be built are reported by the `ratel` CLI before
+the app starts. Break the loop by making one of the parameters nullable, which
+leaves it `null`, or by registering one of the classes with a factory of your
+own.
+
+### Replacing a dependency in a test
+
+A registration beats the class Ratel would build, so a test registers a fake
+and leaves the rest alone. Dart lets no other library implement a `final` class,
+so declare a class you want to replace without that modifier. Start each test
+with an injector of its own:
+
+```dart
+setUp(() => Injector.ambient = Injector.scoped());
+
+test('lists users', () async {
+  Injector().put<UserRepository>(() => FakeUserRepository());
+  final server = RatelServer(port: 0);
+  await server.startServer();
+  addTearDown(() => server.stop(force: true));
+});
+```
+
+The last registration of a type wins. When the server gets `bindings` that
+register the same type, register the fake after the server is constructed. An
+instance keeps what it was built with, so register the fake before anything asks
+for a class that uses it.
+
+### Lifetime
+
+- Every start builds anew. `onStartup`, the requests and `onShutdown` of one run
+  get the same instances, so `onShutdown` closes what `onStartup` opened, also
+  after a start that failed.
+- What `Bindings` registers, and every class Ratel builds, belongs to the servers
+  that use it. Code outside the servers still gets it from `Injector()` while the
+  last of them stops and after that, until another server is created or started.
+  Requests that are still running even then finish with the instances of their
+  run.
+- What you register with `Injector().put` outside any `Bindings` stays. Its
+  instance outlives the servers too, unless its factory used something that
+  belongs to one. When such an instance listens to a stream or runs a timer,
+  `Injector()` in there gives it what the newest running server gets.
+- Registering a type again replaces the instance of that type only. Whatever was
+  built from the old one keeps it, and the next server builds with the new one.
+
+A server builds from the injector that is ambient when it starts. `Injector()` is
+that injector in everything the server runs: constructors, factories, handlers,
+middlewares, `onStartup` and `onShutdown`. Everywhere else it is the ambient one.
+
+Servers that run at the same time can share an injector. Each one uses what its
+own `Bindings` registered and what was registered outside any `Bindings`, and
+turns to the `Bindings` of another server only for a type it has no registration
+for. Code outside the servers gets the same as the newest server that is not
+stopped, or as the last one that stopped when none is left.
+
+Two servers with the same `Bindings` class get an instance each: each has to open
+its own connection, and what one keeps in memory is not there in the other. To
+share an instance, for example between an HTTP and an HTTPS port, create it
+before the servers and pass it to both, as in `AppBindings(driver)`.
 
 ## Database
 
 Ratel has no database layer of its own, the way NestJS has none: open whatever
-client you use in `onStartup`, close it in `onShutdown`, and hand it to your
-controllers through `Bindings`. With [`package:postgres`](https://pub.dev/packages/postgres)
-directly:
+client you use in `onStartup`, close it in `onShutdown`, and register it in
+`Bindings`. Everything that takes it in a constructor is built from there. With
+[`package:postgres`](https://pub.dev/packages/postgres) directly:
 
 ```dart
 import 'dart:io';
@@ -768,9 +906,7 @@ class AppBindings extends Bindings {
   final Pool pool;
 
   @override
-  void dependencies() {
-    Injector().put<UserController>(() => UserController(pool));
-  }
+  void dependencies() => Injector().put<Pool>(() => pool);
 }
 
 Future<void> main() async {
@@ -805,7 +941,7 @@ final class User {
   final String name;
 }
 
-final class UserRepository extends RatelRepository<User, int> {
+class UserRepository extends RatelRepository<User, int> {
   UserRepository(super.driver);
 }
 
@@ -821,12 +957,33 @@ class UserController {
 }
 ```
 
-Wire it like the example above: register
-`UserController(UserRepository(driver))` in `Bindings`, and pass
-`onStartup: driver.open` and `onShutdown: driver.close` for a `PostgresDriver`
-or `SqliteDriver`. Every `RatelCluster.run` isolate gets the entity mapping
-along with the routes. The ORM's README covers columns, naming and
-migrations.
+The driver is all there is to register:
+
+```dart
+class AppBindings extends Bindings {
+  AppBindings(this.driver);
+
+  final RatelDriver driver;
+
+  @override
+  void dependencies() => Injector().put<RatelDriver>(() => driver);
+}
+
+Future<void> main() async {
+  final driver = PostgresDriver.fromEnv();
+  final server = RatelServer(
+    bindings: AppBindings(driver),
+    onStartup: driver.open,
+    onShutdown: driver.close,
+  );
+  await server.startServer();
+}
+```
+
+`PostgresDriver` comes from `package:ratel_orm/postgres.dart` and `SqliteDriver`
+from `package:ratel_orm/sqlite.dart`. Every `RatelCluster.run` isolate gets the
+entity mapping along with the routes. The ORM's README covers columns, naming
+and migrations.
 
 With `ratel_orm` 0.3.0-dev.1 or later, entities can hold other entities, loaded
 only when a query asks for them:

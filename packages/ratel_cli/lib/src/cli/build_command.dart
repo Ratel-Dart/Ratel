@@ -10,11 +10,12 @@ abstract final class BuildCommand {
   static Future<int> run(List<String> arguments) async {
     final prepared = await PreparedProject.prepare(
       arguments.isEmpty ? null : arguments.first,
+      mode: GenerationMode.build,
       needsEntrypoint: true,
     );
     if (prepared == null) return 1;
     try {
-      final run = prepared.generation(GenerationMode.build);
+      final run = prepared.generation();
       final result = await run.run();
       if (result.diagnostics.isNotEmpty) {
         stdout.writeln(

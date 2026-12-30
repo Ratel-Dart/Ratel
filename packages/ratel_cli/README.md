@@ -40,6 +40,52 @@ JSON diagnostic names the path that reaches the problem, such as
 previous server keeps running until the errors are fixed, and the server stops
 whenever the CLI does, even if the CLI is killed.
 
+## Constructor injection
+
+For every controller whose constructor takes parameters, the CLI follows the
+types of the required ones to the classes of this project, in `lib/` or next to
+the entrypoint, and writes a `ProviderDefinition` for each class it reaches: a
+typed function that calls the constructor, and the list of what it takes. It does
+the same for a class that an `Injector().get` call or tear-off in those folders
+names, with or without a controller, so a factory written by hand can ask for a
+class that no controller takes. A `contains` call asks for nothing to be built. An
+app adds no annotation and registers only what the CLI cannot build. The
+[`ratel` README](https://github.com/Ratel-Dart/Ratel/tree/main/packages/ratel#dependency-injection)
+covers which value a parameter gets.
+
+- Positional, named, `this.`, `super.` and primary-constructor parameters all
+  work.
+- An abstract, generic or private class, an enum, a mixin, a class without a
+  public unnamed constructor, and a class whose constructor requires a type
+  generated code cannot name, such as a private one, are not built. The manifest
+  records why when a required parameter takes that class, and the startup error
+  repeats it when nothing is registered for it. Classes of other packages and of
+  the SDK are never built.
+- An optional parameter is not followed, because it gets only what is registered.
+- Default values are copied into the manifest. One that cannot be copied or read,
+  such as a private one, a function, or one declared by the constructor that a
+  factory redirects to, is left to the constructor: the parameter is omitted,
+  along with the optional positional parameters after it, so a registration for
+  its type is not used.
+- A nullable parameter whose type generated code cannot name, such as a private
+  class, stays `null` whatever is registered. A public `typedef` for the type
+  gives it a name.
+- Conditional imports on `dart.library.*` and default values are resolved as the
+  Dart VM will resolve them: `dart.library.io` is true, and
+  `bool.fromEnvironment('dart.vm.product')` is true for `ratel build` only. Dart
+  itself never applies an import or export condition on `dart.vm.*`, so the CLI
+  reports one as `ratel_import_condition`.
+- A controller without constructor parameters generates the same code as before.
+
+Classes whose required parameters need each other are reported as
+`ratel_dependency_cycle`, with the loop. A loop through a nullable or an optional
+parameter is fine, because that parameter is `null` or keeps its default value.
+A class that the project registers with `Injector().put`, in any file, is not
+followed, because the registration breaks the loop. When `put` is passed around
+as a function without a type, the CLI cannot tell what it registers and reports
+no loop. If the registration is missing at run time, `startServer` reports the
+loop instead.
+
 ## Entities
 
 When the project depends on `ratel_orm`, the CLI also finds every `@Entity`
@@ -185,6 +231,8 @@ recognises their annotations and classes by package and name.
 | `ratel_constraint_invalid_argument` | No value can meet a constraint: `@Size(min: 5, max: 2)`, a negative size, or a `@Matches` pattern that is not a valid regular expression in Unicode mode, which refuses needless escapes such as `\@`. |
 | `ratel_constraint_not_copyable` | Generated code cannot repeat a constraint, because its class or constructor is private, or an argument is a private enum value or something like a function. |
 | `ratel_constraint_misplaced` | Nothing would check a constraint where it sits: on a class, a `@Body()`, context or socket parameter, a member that is not decoded, such as a computed getter or a private field, or a parameter of a constructor Ratel does not check, such as a named factory. |
+| `ratel_dependency_cycle` | Classes that Ratel would build need each other in their constructors, so none can be built first. Make one of the parameters nullable, or register one of the classes in `Bindings`. |
+| `ratel_import_condition` | An import or export depends on a `dart.vm.*` variable, a condition that Dart never applies. Read the variable with `bool.fromEnvironment` in the code instead. |
 | `ratel_entity_abstract` | An `@Entity` class is abstract or sealed. |
 | `ratel_entity_generic` | An `@Entity` class has type parameters. |
 | `ratel_entity_no_id` | An entity has no `@Id()` field. |

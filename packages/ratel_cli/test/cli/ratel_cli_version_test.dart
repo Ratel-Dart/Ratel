@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ratel_cli/src/cli/ratel_cli_version.dart';
 import 'package:ratel_cli/src/engine/analysis/runtime_contract_reader.dart';
+import 'package:ratel_cli/src/engine/model/generation_mode.dart';
 import 'package:ratel_cli/src/engine/project_analyzer.dart';
 import 'package:ratel_cli/src/process/dart_sdk.dart';
 import 'package:test/test.dart';
@@ -27,6 +28,7 @@ void main() {
     final analyzer = ProjectAnalyzer(
       root: EngineHarness.fixture('kitchen_sink'),
       sdkPath: DartSdk.root,
+      mode: GenerationMode.build,
     );
     addTearDown(analyzer.dispose);
     expect(
@@ -46,7 +48,11 @@ void main() {
           await Directory.systemTemp.createTemp('ratel_orm_contract');
       addTearDown(() => workspace.delete(recursive: true));
       final app = await OrmFixture.copy('orm_only', workspace);
-      final analyzer = ProjectAnalyzer(root: app.path, sdkPath: DartSdk.root);
+      final analyzer = ProjectAnalyzer(
+        root: app.path,
+        sdkPath: DartSdk.root,
+        mode: GenerationMode.build,
+      );
       addTearDown(analyzer.dispose);
       expect(
         await RuntimeContractReader.read(

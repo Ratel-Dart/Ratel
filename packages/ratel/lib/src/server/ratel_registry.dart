@@ -8,10 +8,13 @@ import '../runtime/ratel_runtime.dart';
 import '../serialization/json_codecs.dart';
 
 class RatelRegistry {
-  RatelRegistry({this.codecs = const JsonCodecs.empty()});
+  RatelRegistry({this.codecs = const JsonCodecs.empty()})
+      : manifest = const RatelManifest();
+
+  RatelRegistry._(this.manifest) : codecs = JsonCodecs(manifest.jsonCodecs);
 
   factory RatelRegistry.fromManifest(RatelManifest manifest) {
-    final registry = RatelRegistry(codecs: JsonCodecs(manifest.jsonCodecs));
+    final registry = RatelRegistry._(manifest);
     final binder = RouteBinder(registry);
     for (final controller in manifest.controllers) {
       controller.bindWith(binder);
@@ -36,20 +39,11 @@ class RatelRegistry {
 
   final JsonCodecs codecs;
 
+  final RatelManifest manifest;
+
   final List<Route> routes = [];
 
   final Map<String, SocketRoute> sockets = {};
-
-  final List<void Function()> _controllerChecks = [];
-
-  void registerControllerCheck(void Function() check) =>
-      _controllerChecks.add(check);
-
-  void verifyControllers() {
-    for (final check in _controllerChecks) {
-      check();
-    }
-  }
 
   void register(Route route) {
     final clash = routes.any(
