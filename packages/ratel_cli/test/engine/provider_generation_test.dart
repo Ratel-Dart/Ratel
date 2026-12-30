@@ -61,13 +61,15 @@ void main() {
         'pong': 'null',
         'bench': [100, true, 2],
         'plain': true,
+        'auditor': 'null',
       },
       'after': {
         'retry': 9,
         'backoff': 100,
         'names': ['b'],
-        'size': 11,
-        'audits': 1,
+        'size': 2,
+        'audits': 2,
+        'auditor': true,
       },
     });
   });

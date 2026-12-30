@@ -98,6 +98,7 @@ void main() {
     expect(
       await diagnose({
         ...ScratchCycles.unusedLoop,
+        ...ScratchCycles.optionalReference,
         ...ScratchCycles.bindings(
           'Injector()..put<Payments>(() => FakePayments())'
           '..put<Tree>(() => Tree.empty());',

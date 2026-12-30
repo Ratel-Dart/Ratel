@@ -5,11 +5,13 @@ import 'package:ratel/ratel.dart';
 import 'package:test/test.dart';
 
 import '../support/fixtures/injection/connection.dart';
+import '../support/fixtures/injection/connection_audit.dart';
 import '../support/fixtures/injection/connection_bindings.dart';
 import '../support/fixtures/injection/disk_bindings.dart';
 import '../support/fixtures/injection/failing_bindings.dart';
 import '../support/fixtures/injection/memory_storage.dart';
 import '../support/fixtures/injection/nested_bindings.dart';
+import '../support/fixtures/injection/note_repository.dart';
 import '../support/fixtures/injection/storage.dart';
 import '../support/http_probe.dart';
 
@@ -83,10 +85,11 @@ void main() {
         await entered.future;
 
         await server.stop();
+        create(bindings: DiskBindings('next'));
+        expect(injector.contains<Connection>(), isFalse);
         gate.complete();
 
         expect(await pending, (200, 'row'));
-        expect(injector.contains<Connection>(), isFalse);
       });
     }
 
@@ -148,7 +151,6 @@ void main() {
       onShutdown: () => (closed = Injector().get()).close(),
     );
     await expectLater(server.startServer(), throwsA(isA<SocketException>()));
-    expect(injector.contains<Connection>(), isFalse);
 
     await server.stop();
 
@@ -211,6 +213,7 @@ void main() {
     expect(injector.get<Connection>().isOpen, isTrue);
     await server.stop();
     expect(shutdowns, 2);
+    create(bindings: DiskBindings('next'));
     expect(injector.contains<Connection>(), isFalse);
   });
 
@@ -281,6 +284,109 @@ void main() {
     await admin.startServer();
 
     expect(await row(admin), (200, 'row'));
+
+    await api.stop();
+    expect(await row(admin), (200, 'row'));
+  });
+
+  group('code outside a server', () {
+    test('gets its instances while it stops and after', () async {
+      final gate = Completer<void>();
+      final server = create(onShutdown: () => gate.future);
+      final opened = injector.get<Connection>();
+      await server.startServer();
+
+      final stopping = server.stop();
+      expect(injector.get<Connection>(), same(opened));
+      gate.complete();
+      await stopping;
+
+      expect(injector.get<Connection>(), same(opened));
+      expect(opened.isOpen, isTrue);
+    });
+
+    test('gets those of a running server before those of a stopped one',
+        () async {
+      final api = create();
+      final admin = create();
+      await api.startServer();
+      await admin.startServer();
+      final closed = injector.get<Connection>();
+
+      await admin.stop();
+
+      expect(injector.get<Connection>(), isNot(same(closed)));
+      expect(injector.get<Connection>().isOpen, isTrue);
+    });
+  });
+
+  group('a listener of an instance registered outside any bindings', () {
+    late ConnectionAudit audit;
+
+    setUp(() => injector.put(() => audit = ConnectionAudit()));
+
+    Future<Response> record(RequestContext ctx) async {
+      Injector().get<ConnectionAudit>().record();
+      final isShared = identical(audit.used.last, Injector().get<Connection>());
+      return Response.text(data: '$isShared');
+    }
+
+    test('uses the server that runs now', () async {
+      for (var run = 0; run < 2; run++) {
+        final server = create(handler: record);
+        await server.startServer();
+        expect(await row(server), (200, 'true'));
+        create();
+        expect(await row(server), (200, 'true'));
+        await server.stop();
+      }
+
+      expect(audit.used.toSet(), hasLength(2));
+    });
+
+    test('shares what is registered like it after its first server stops',
+        () async {
+      injector.put(Connection.new);
+      Future<RatelServer> serve() async {
+        final server = create(
+          bindings: DiskBindings('unused'),
+          onStartup: () async => Injector().get<ConnectionAudit>(),
+          handler: record,
+        );
+        await server.startServer();
+        return server;
+      }
+
+      final admin = await serve();
+      final api = await serve();
+      await admin.stop();
+      create(bindings: DiskBindings('next'));
+
+      expect(await row(api), (200, 'true'));
+      expect(injector.get<Connection>(), same(audit.used.single));
+    });
+  });
+
+  test('registering a type again leaves what the server built from it',
+      () async {
+    var built = 0;
+    injector
+      ..put(() => MemoryStorage('v1'))
+      ..put(() {
+        built++;
+        return NoteRepository(Injector().get());
+      });
+    final server = create(handler: (ctx) async {
+      final repository = Injector().get<NoteRepository>();
+      Injector().put(() => MemoryStorage('v2'));
+      final isKept = identical(Injector().get<NoteRepository>(), repository);
+      return Response.text(data: '$isKept ${Injector().get<Storage>().name}');
+    });
+    await server.startServer();
+
+    expect(await row(server), (200, 'true v2'));
+    expect(await row(server), (200, 'true v2'));
+    expect(built, 1);
   });
 
   test('bindings that throw leave the injector as it was', () {
@@ -299,10 +405,10 @@ void main() {
     expect(injector.contains<MemoryStorage>(), isTrue);
 
     await outer.stop();
-    expect(injector.contains<MemoryStorage>(), isFalse);
     expect(injector.get<Storage>().name, 'inner');
 
     await bindings.inner.stop();
+    create();
     expect(injector.contains<Storage>(), isFalse);
   });
 }

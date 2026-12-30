@@ -12,40 +12,36 @@ import 'injection_container.dart';
 import 'injector.dart';
 import 'provider_index.dart';
 import 'registration.dart';
-import 'registration_table.dart';
 
 final class InjectionScope {
   InjectionScope(
     this.injector,
     this.container, {
     this.providers = const ProviderIndex.empty(),
-    this.bound = const [],
-  });
+    Iterable<Registration> bound = const [],
+  }) : _registrations = {
+          for (final registration in bound) registration.type: registration,
+        };
 
-  static InjectionScope? get current =>
-      Zone.current[InjectionScope] as InjectionScope?;
+  static InjectionScope? get current => _inZone(InjectionScope);
 
   static InjectionScope of(Injector injector) =>
-      Zone.current[injector] as InjectionScope? ??
-      InjectionContainer.of(injector).shared;
+      _inZone(injector) ?? InjectionContainer.of(injector).newest;
 
   final Injector injector;
+  final InjectionContainer container;
   final ProviderIndex providers;
+  final Map<InjectedType<Object?>, Registration> _registrations;
+  final Map<InstanceProvider<Object?>, BuiltInstance> _instances = {};
   final List<BuiltInstance> _path = [];
-  InjectionContainer container;
-  List<Registration> bound;
   bool isServing = false;
   bool _isBinding = false;
-  RegistrationTable _registered = RegistrationTable();
-  List<ProviderIndex> _others = const [];
-  Map<InstanceProvider<Object?>, BuiltInstance> _instances = {};
 
-  Iterable<BuiltInstance> get instances => _instances.values;
+  late final List<InjectionScope> _own = [container.root, this];
 
-  T run<T>(T Function() body) => runZoned(
-        body,
-        zoneValues: {InjectionScope: this, injector: this},
-      );
+  Iterable<Registration> get registrations => _registrations.values;
+
+  T run<T>(T Function() body) => _runIn(() => this, body);
 
   void bind(Bindings bindings) {
     _isBinding = true;
@@ -60,31 +56,30 @@ final class InjectionScope {
     if (type == InjectedType<Null>()) {
       throw ArgumentError(DependencyMessages.untyped);
     }
-    container.put(type, create, server: _isBinding ? this : null);
+    final registrations =
+        _isBinding ? _registrations : container.root._registrations;
+    final replaced = registrations[type];
+    registrations[type] = Registration(type, create);
+    if (replaced == null) return;
+    for (final scope in container.scopes) {
+      scope._instances.remove(replaced);
+    }
   }
 
-  void clear() => container.clear();
-
-  void refresh(
-    RegistrationTable registered,
-    List<ProviderIndex> others,
-    Set<BuiltInstance> built,
-  ) {
-    final known = {..._instances.values.where(built.contains), ...built};
-    _registered = registered;
-    _others = others;
-    _instances = {};
-    known.forEach(offer);
+  void clear() {
+    for (final scope in container.scopes) {
+      scope._registrations.clear();
+      scope._instances.clear();
+    }
   }
 
-  void offer(BuiltInstance instance) {
-    if (_isCurrent(instance)) _instances[instance.provider] ??= instance;
-  }
+  void forgetServers() =>
+      _instances.removeWhere((_, instance) => !instance.outlivesServers);
 
   bool contains(DependencyDefinition<Object?> dependency) {
-    final found = find(dependency);
-    return found.isNotEmpty &&
-        DependencyMessages.refusal(const [], dependency, found) == null;
+    final registered = _fitting(dependency.type);
+    return registered.isNotEmpty &&
+        DependencyMessages.refusal(const [], dependency, registered) == null;
   }
 
   Object? resolve(
@@ -125,20 +120,23 @@ final class InjectionScope {
         ));
   }
 
-  Registration? registeredAs(InjectedType<Object?> type) => _registered[type];
+  Registration? registeredAs(InjectedType<Object?> type) =>
+      _tiers.map((tier) => _latest(tier, type)).nonNulls.firstOrNull;
 
   List<InstanceProvider<Object?>> find(
     DependencyDefinition<Object?> dependency, {
     InjectedType<Object?>? owner,
   }) {
-    final registered = _registered.fitting(dependency.type);
-    if (registered.isNotEmpty || dependency.defaultValue != null) {
-      return registered;
+    final type = dependency.type;
+    if (dependency.isOptional && DependencyMessages.isValue(type)) {
+      return const [];
     }
-    final provider = available(dependency.type);
+    final registered = _fitting(type);
+    if (registered.isNotEmpty || dependency.isOptional) return registered;
+    final provider = available(type);
     final isLoop = provider != null &&
         owner != null &&
-        dependency.type.isNullable &&
+        type.isNullable &&
         _leadsTo(owner, provider);
     return [if (provider != null && !isLoop) provider];
   }
@@ -156,13 +154,48 @@ final class InjectionScope {
 
   Iterable<ProviderIndex> get _providers => [
         providers,
-        ..._others,
+        for (final server in container.live.reversed) server.providers,
+        for (final server in container.stopped.reversed) server.providers,
         if (RatelRuntime.installed case final manifest?)
           ProviderIndex.of(manifest),
       ];
 
+  List<List<InjectionScope>> get _tiers =>
+      [_own, container.live, container.stopped];
+
   List<InjectedType<Object?>> get _types =>
       [for (final step in _path) step.provider.type];
+
+  List<Registration> _fitting(InjectedType<Object?> type) {
+    for (final tier in _tiers) {
+      final exact = _latest(tier, type);
+      if (exact != null) return [exact];
+      final subtypes = {
+        for (final scope in tier)
+          for (final registered in scope._registrations.keys)
+            if (type.accepts(registered)) registered,
+      };
+      if (subtypes.isNotEmpty) {
+        return [for (final subtype in subtypes) _latest(tier, subtype)!];
+      }
+    }
+    return const [];
+  }
+
+  static Registration? _latest(
+    List<InjectionScope> tier,
+    InjectedType<Object?> type,
+  ) {
+    Registration? latest;
+    for (final scope in tier) {
+      final registration = scope._registrations[type];
+      if (registration == null) continue;
+      if (latest == null || registration.order > latest.order) {
+        latest = registration;
+      }
+    }
+    return latest;
+  }
 
   bool _leadsTo(InjectedType<Object?> owner, InstanceProvider<Object?> start) {
     final seen = <InjectedType<Object?>>{};
@@ -179,7 +212,25 @@ final class InjectionScope {
   }
 
   BuiltInstance _instanceOf(InstanceProvider<Object?> provider) =>
-      _instances[provider] ?? _build(provider);
+      _known(provider) ?? _build(provider);
+
+  BuiltInstance? _known(InstanceProvider<Object?> provider) =>
+      _instances[provider] ??
+      container.scopes
+          .map((scope) => scope._instances[provider])
+          .nonNulls
+          .where(_adopts)
+          .firstOrNull;
+
+  bool _adopts(BuiltInstance instance) {
+    final provider = instance.provider;
+    final own = _instances[provider];
+    if (own != null) return identical(own, instance);
+    final canShare = provider is Registration || container.live.contains(this);
+    if (!canShare || !instance.lookups.every(_isAnswered)) return false;
+    _instances[provider] = instance;
+    return true;
+  }
 
   BuiltInstance _build(InstanceProvider<Object?> provider) {
     if (_path.any((step) => step.provider == provider)) {
@@ -188,7 +239,8 @@ final class InjectionScope {
     final instance = BuiltInstance(provider);
     _path.add(instance);
     try {
-      instance.value = run(
+      instance.value = _runIn(
+        () => instance.outlivesServers ? container.running : this,
         () => provider.build([
           for (final dependency in provider.dependencies)
             resolve(dependency, owner: provider.type),
@@ -198,22 +250,29 @@ final class InjectionScope {
       _path.removeLast();
     }
     _instances[provider] = instance;
-    container.share(instance);
+    instance.outlivesServers =
+        container.root._registrations[provider.type] == provider &&
+            instance.lookups
+                .every((lookup) => lookup.answer?.outlivesServers ?? true);
+    if (instance.outlivesServers) {
+      container.root._instances[provider] = instance;
+    }
     return instance;
   }
-
-  bool _isCurrent(BuiltInstance instance) =>
-      _knows(instance.provider) && instance.lookups.every(_isAnswered);
 
   bool _isAnswered(DependencyLookup lookup) {
     final found = find(lookup.dependency, owner: lookup.owner);
     final answer = lookup.answer;
     return answer == null
         ? found.isEmpty
-        : found.length == 1 && identical(_instances[found.single], answer);
+        : found.length == 1 &&
+            identical(found.single, answer.provider) &&
+            _adopts(answer);
   }
 
-  bool _knows(InstanceProvider<Object?> provider) => provider is Registration
-      ? _registered.contains(provider)
-      : identical(available(provider.type), provider);
+  T _runIn<T>(InjectionScope Function() scope, T Function() body) =>
+      runZoned(body, zoneValues: {InjectionScope: scope, injector: scope});
+
+  static InjectionScope? _inZone(Object key) =>
+      (Zone.current[key] as InjectionScope Function()?)?.call();
 }

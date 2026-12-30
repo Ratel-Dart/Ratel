@@ -1,9 +1,12 @@
+import 'dart:math';
+
 import 'package:ratel/ratel.dart';
 import 'package:test/test.dart';
 
 import '../support/fakes/fake_service.dart';
 import '../support/fixtures/injection/disk_storage.dart';
 import '../support/fixtures/injection/memory_storage.dart';
+import '../support/fixtures/injection/nested.dart';
 import '../support/fixtures/injection/note_repository.dart';
 import '../support/fixtures/injection/storage.dart';
 
@@ -176,13 +179,14 @@ void main() {
         ..put(() => NoteRepository(injector.get()));
     });
 
-    test('are built again after something they used is replaced', () {
+    test('keep their instance when something they used is replaced', () {
       final before = injector.get<NoteRepository>();
-      expect(before.source, 'first');
 
       injector.put<Storage>(() => MemoryStorage('second'));
 
-      expect(injector.get<NoteRepository>().source, 'second');
+      expect(injector.get<Storage>().name, 'second');
+      expect(injector.get<NoteRepository>(), same(before));
+      expect(before.source, 'first');
     });
 
     test('keep their instance when an unrelated type is registered', () {
@@ -200,13 +204,13 @@ void main() {
       expect(injector.get<NoteRepository>().source, 'first');
     });
 
-    test('are built again once a type they did without is registered', () {
+    test('keep their instance when a type they did without is registered', () {
       injector.put(() => DiskStorage('${injector.get<Uri?>()}'));
       expect(injector.get<DiskStorage>().name, 'null');
 
       injector.put(() => Uri(path: 'late'));
 
-      expect(injector.get<DiskStorage>().name, 'late');
+      expect(injector.get<DiskStorage>().name, 'null');
     });
 
     test('name the chain when they need each other', () {
@@ -264,5 +268,29 @@ void main() {
       injector.put<Storage>(() => MemoryStorage('late'));
       expect(injector.get<NoteRepository>().source, 'late');
     });
+  });
+
+  test('put costs the same however many services are built', () {
+    void fill<T>(Injector injector, int depth) {
+      injector
+        ..put(() => Nested<T>())
+        ..get<Nested<T>>();
+      if (depth > 0) fill<Nested<T>>(injector, depth - 1);
+    }
+
+    int fastest(Injector injector) => Iterable.generate(7, (_) {
+          final watch = Stopwatch()..start();
+          for (var i = 0; i < 1000; i++) {
+            injector
+              ..put(FakeService.new)
+              ..get<FakeService>();
+          }
+          return watch.elapsedMicroseconds;
+        }).reduce(min);
+
+    final full = Injector.scoped();
+    fill<int>(full, 100);
+
+    expect(fastest(full), lessThan(10 * fastest(Injector.scoped())));
   });
 }

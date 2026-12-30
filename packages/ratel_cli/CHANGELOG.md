@@ -1,6 +1,6 @@
 ## 2.0.0-dev.8 (unreleased)
 
-- The CLI generates constructor injection. It follows the constructor
+- The CLI generates constructor injection. It follows the required constructor
   parameters of the controllers, and the types that `Injector().get` calls name,
   to the classes of the project and writes one typed `ProviderDefinition` per
   class into the manifest, with the default values it can copy. It records why a

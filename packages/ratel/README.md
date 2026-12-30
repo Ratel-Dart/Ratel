@@ -762,7 +762,8 @@ SDK. A factory is lazy as well and runs once. It can ask `Injector().get<T>()` f
 anything you registered and for any class of your project that Ratel can build:
 the `ratel` CLI also generates the classes that such a call names in `lib/` or
 next to the entrypoint, so `SmtpMailer` above may need a class that no controller
-takes.
+takes. `Injector().contains<T>()` answers only for what is registered, not for a
+class that Ratel could build.
 
 For each constructor parameter, the first of these that applies is used:
 
@@ -774,16 +775,22 @@ For each constructor parameter, the first of these that applies is used:
    type is nullable, such as `put<Cache?>(() => cache)`, answers a nullable
    parameter, and its `null` gives way to a default value. A parameter that
    accepts neither is an error at startup.
-2. Its default value, unless that is `null`. `{Retry retry = const Retry(5)}`
-   keeps 5 until a `Retry` is registered.
+2. Its default value, or `null`, when the parameter is optional.
+   `{Retry retry = const Retry(5)}` keeps 5 until a `Retry` is registered, and
+   `{Cache? cache}` stays `null` until a `Cache` is.
 3. The class, built by Ratel.
 4. `null`, when the parameter is nullable.
 
-A nullable parameter still gets the class whenever Ratel can build it, so what
-that class needs has to be registered. Register `null` to go without it:
-`Injector().put<Cache?>(() => null)`. For a class that takes a plain value, such
-as `Retry(this.times)`, register the class and not the `int`, which would reach
-every `int` parameter of your services.
+A required nullable parameter still gets the class whenever Ratel can build it,
+so what that class needs has to be registered. Register `null` to go without it:
+`Injector().put<Cache?>(() => null)`.
+
+A plain value is a `String`, `bool`, `int`, `double`, `num`, `BigInt`,
+`DateTime`, `Duration` or `Uri`. An optional parameter never gets a registered
+one, so `{String title = 'Users'}` keeps its title when you register a connection
+string. For a class that requires one, such as `Retry(this.times)`, register the
+class and not the `int`, which would reach every required `int` parameter of your
+services.
 
 A default value that generated code cannot repeat, such as one with a private
 constructor, always applies: the parameter is left out of the call, so a
@@ -827,24 +834,26 @@ test('lists users', () async {
 ```
 
 The last registration of a type wins. When the server gets `bindings` that
-register the same type, register the fake after the server is constructed.
+register the same type, register the fake after the server is constructed. An
+instance keeps what it was built with, so register the fake before anything asks
+for a class that uses it.
 
 ### Lifetime
 
-What Ratel builds never outlives what it was built from:
-
-- What `Bindings` registers belongs to its server. It ends when the server stops
-  or fails to start, and comes back when that server starts again. What you
-  register with `Injector().put` anywhere else stays.
 - Every start builds anew. `onStartup`, the requests and `onShutdown` of one run
   get the same instances, so `onShutdown` closes what `onStartup` opened, also
   after a start that failed.
-- Registering a type again discards every instance that used the old one.
-- Everything Ratel built is discarded when the last server using it stops.
-  Requests that are still running then finish with the instances of their run,
-  also when they call `Injector().get`.
-- A factory you registered keeps its instance, unless it used something that was
-  discarded.
+- What `Bindings` registers, and every class Ratel builds, belongs to the servers
+  that use it. Code outside the servers still gets it from `Injector()` while the
+  last of them stops and after that, until another server is created or started.
+  Requests that are still running even then finish with the instances of their
+  run.
+- What you register with `Injector().put` outside any `Bindings` stays. Its
+  instance outlives the servers too, unless its factory used something that
+  belongs to one. When such an instance listens to a stream or runs a timer,
+  `Injector()` in there gives it what the newest running server gets.
+- Registering a type again replaces the instance of that type only. Whatever was
+  built from the old one keeps it, and the next server builds with the new one.
 
 A server builds from the injector that is ambient when it starts. `Injector()` is
 that injector in everything the server runs: constructors, factories, handlers,
@@ -853,10 +862,13 @@ middlewares, `onStartup` and `onShutdown`. Everywhere else it is the ambient one
 Servers that run at the same time can share an injector. Each one uses what its
 own `Bindings` registered and what was registered outside any `Bindings`, and
 turns to the `Bindings` of another server only for a type it has no registration
-for. Code outside the servers sees the last registration of a type. Two servers
-with the same `Bindings` class therefore get an instance each, and each has to
-open its own. To share one, create it before the servers and pass it to both, as
-in `AppBindings(driver)`.
+for. Code outside the servers gets the same as the newest server that is not
+stopped, or as the last one that stopped when none is left.
+
+Two servers with the same `Bindings` class get an instance each: each has to open
+its own connection, and what one keeps in memory is not there in the other. To
+share an instance, for example between an HTTP and an HTTPS port, create it
+before the servers and pass it to both, as in `AppBindings(driver)`.
 
 ## Database
 

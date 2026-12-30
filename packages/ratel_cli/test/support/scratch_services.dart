@@ -129,9 +129,6 @@ abstract final class RatelAppManifest {
           r.DependencyDefinition<i5.RatelDriver>(),
         ],
       ),
-      r.ProviderDefinition<i4.Clock>(
-        create: _createClock,
-      ),
     ],
   );
 
@@ -152,9 +149,6 @@ abstract final class RatelAppManifest {
 
   static i3.UserRepository _createUserRepository(List<Object?> arguments) =>
       i3.UserRepository(arguments[0] as i5.RatelDriver);
-
-  static i4.Clock _createClock(List<Object?> arguments) =>
-      i4.Clock();
 }
 ''';
 
@@ -296,11 +290,12 @@ import 'plain_controller.dart';
 
 @Controller('/bench')
 class BenchController {
-  BenchController(this.bench, this.plain, [this.size = 2]);
+  BenchController(this.bench, this.plain, [this.size = 2, this.auditor]);
 
   final Bench bench;
   final PlainController plain;
   final int size;
+  final Audit? auditor;
 
   @Get('/')
   Future<int> delay() async => bench.backoff.delay;
@@ -358,21 +353,25 @@ void main() {
     'pong': '${workshop.ping.pong.ping}',
     'bench': [bench.backoff.delay, bench.audit == null, bench.size],
     'plain': identical(bench.plain, injector.get<PlainController>()),
+    'auditor': '${bench.auditor}',
   };
-  injector
+  final other = Injector.scoped()
+    ..put(() => MemoryDriver('memory'))
+    ..put(Audit.new)
     ..put(() => const Retry(9))
     ..put<Backoff>(() => Backoff())
     ..put<int>(() => 11)
     ..put<List<String>>(() => ['b']);
-  final after = injector.get<WorkshopController>().tools;
+  final after = other.get<WorkshopController>().tools;
   print(jsonEncode({
     'before': before,
     'after': {
       'retry': after.retry.attempts,
       'backoff': after.backoff.delay,
       'names': after.names,
-      'size': injector.get<BenchController>().size,
+      'size': other.get<BenchController>().size,
       'audits': Audit.built,
+      'auditor': identical(other.get<BenchController>().auditor, after.audit),
     },
   }));
 }

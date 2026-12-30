@@ -7,4 +7,5 @@ final class BuiltInstance {
   final InstanceProvider<Object?> provider;
   final List<DependencyLookup> lookups = [];
   late final Object? value;
+  bool outlivesServers = false;
 }

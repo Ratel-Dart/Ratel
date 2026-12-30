@@ -87,7 +87,7 @@ void main() {
     expect('${identityHashCode(Injector().get<NoteService>())}', id);
   });
 
-  test('provided instances end with the server, registered ones stay',
+  test('a new server builds its own classes and keeps registered instances',
       () async {
     final injector = Injector()..put<Storage>(() => MemoryStorage('kept'));
     final kept = injector.get<Storage>();
@@ -145,7 +145,7 @@ void main() {
     await server.stop();
 
     expect(closing, same(used));
-    expect(Injector().contains<Storage>(), isFalse);
+    expect(Injector().get<NoteService>(), same(used));
   });
 
   test('instances live until the last server that shares them stops', () async {
@@ -200,7 +200,7 @@ void main() {
     expect(await get(server, '/notes/source'), 'fake');
   });
 
-  group('bindings end with their server', () {
+  group('bindings end when another server follows', () {
     for (final (description, before) in [
       ('the type itself', NotesBindings(MemoryStorage('A'))),
       ('another subtype', MemoryBindings('A')),
@@ -223,6 +223,7 @@ void main() {
       expect(await get(server, '/notes/source'), 'A');
 
       await server.stop();
+      create(null);
 
       expect(Injector().get<Storage>(), same(kept));
     });
@@ -245,7 +246,6 @@ void main() {
       Injector().put<NoteRepository>(FakeNoteRepository.new);
       await server.startServer();
       await server.stop();
-      expect(Injector().contains<Storage>(), isFalse);
 
       await server.startServer();
 

@@ -11,7 +11,7 @@ final class ServerInjection {
   ServerInjection._(
     this._manifest,
     Injector injector, {
-    List<Registration> bound = const [],
+    Iterable<Registration> bound = const [],
   }) : scope = InjectionScope(
           injector,
           InjectionContainer.of(injector),
@@ -26,7 +26,7 @@ final class ServerInjection {
     try {
       if (bindings != null) injection.scope.bind(bindings);
     } catch (_) {
-      injection.release();
+      injection.scope.container.detach(injection.scope);
       rethrow;
     }
     return injection;
@@ -37,17 +37,19 @@ final class ServerInjection {
 
   ServerInjection started() {
     final injector = Injector();
-    final isAttached =
-        identical(scope.container, InjectionContainer.of(injector));
-    if (!isAttached) release();
-    final run = isAttached
+    final container = scope.container;
+    final isReady =
+        identical(scope.injector, injector) && container.live.contains(scope);
+    if (!isReady) container.detach(scope);
+    final run = isReady
         ? this
         : ServerInjection._(
             _manifest,
             injector,
-            bound: scope.bound.map(Registration.again).toList(),
+            bound: scope.registrations.map(Registration.again),
           );
     run.scope.isServing = true;
+    run.scope.container.attach(run.scope);
     return run;
   }
 
@@ -56,8 +58,5 @@ final class ServerInjection {
         _manifest.controllers.map((controller) => controller.type),
       );
 
-  void release() {
-    scope.isServing = false;
-    InjectionContainer.of(scope.injector).detach(scope);
-  }
+  void release() => scope.container.retire(scope);
 }

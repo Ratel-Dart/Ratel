@@ -45,7 +45,7 @@ final class DependencyCycles {
         _path.add((provider, dependency));
         _visit(dependency.type);
         _path.removeLast();
-      } else if (dependency.defaultValue == null) {
+      } else if (!dependency.element.isOptional) {
         _pending.add(dependency.type);
       }
     }

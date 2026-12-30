@@ -59,7 +59,9 @@ final class ProviderEmitter {
       [
         if (value != null)
           'defaultValue: '
-              '${ConstantEmitter.emit(value, _types.emit, isConst: false)}',
+              '${ConstantEmitter.emit(value, _types.emit, isConst: false)}'
+        else if (dependency.element.isOptional)
+          'isOptional: true',
       ],
       indent: 10,
       reserved: 1,

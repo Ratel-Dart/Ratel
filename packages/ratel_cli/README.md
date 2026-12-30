@@ -42,14 +42,14 @@ whenever the CLI does, even if the CLI is killed.
 
 ## Constructor injection
 
-For every controller whose constructor takes parameters, the CLI follows their
-types to the classes of this project, in `lib/` or next to the entrypoint, and
-writes a `ProviderDefinition` for each class it reaches: a typed function that
-calls the constructor, and the list of what it takes. It does the same for a
-class that an `Injector().get` call or tear-off in those folders names, with or
-without a controller, so a factory written by hand can ask for a class that no
-controller takes. A `contains` call asks for nothing to be built. An app adds no
-annotation and registers only what the CLI cannot build. The
+For every controller whose constructor takes parameters, the CLI follows the
+types of the required ones to the classes of this project, in `lib/` or next to
+the entrypoint, and writes a `ProviderDefinition` for each class it reaches: a
+typed function that calls the constructor, and the list of what it takes. It does
+the same for a class that an `Injector().get` call or tear-off in those folders
+names, with or without a controller, so a factory written by hand can ask for a
+class that no controller takes. A `contains` call asks for nothing to be built. An
+app adds no annotation and registers only what the CLI cannot build. The
 [`ratel` README](https://github.com/Ratel-Dart/Ratel/tree/main/packages/ratel#dependency-injection)
 covers which value a parameter gets.
 
@@ -61,6 +61,7 @@ covers which value a parameter gets.
   records why when a required parameter takes that class, and the startup error
   repeats it when nothing is registered for it. Classes of other packages and of
   the SDK are never built.
+- An optional parameter is not followed, because it gets only what is registered.
 - Default values are copied into the manifest. One that cannot be copied or read,
   such as a private one, a function, or one declared by the constructor that a
   factory redirects to, is left to the constructor: the parameter is omitted,
@@ -77,13 +78,13 @@ covers which value a parameter gets.
 - A controller without constructor parameters generates the same code as before.
 
 Classes whose required parameters need each other are reported as
-`ratel_dependency_cycle`, with the loop. A loop through a nullable parameter is
-fine, because that parameter is `null`, and so is one through a parameter with a
-default value. A class that the project registers with `Injector().put`, in any
-file, is not followed, because the registration breaks the loop. When `put` is
-passed around as a function without a type, the CLI cannot tell what it registers
-and reports no loop. If the registration is missing at run time, `startServer` reports the loop
-instead.
+`ratel_dependency_cycle`, with the loop. A loop through a nullable or an optional
+parameter is fine, because that parameter is `null` or keeps its default value.
+A class that the project registers with `Injector().put`, in any file, is not
+followed, because the registration breaks the loop. When `put` is passed around
+as a function without a type, the CLI cannot tell what it registers and reports
+no loop. If the registration is missing at run time, `startServer` reports the
+loop instead.
 
 ## Entities
 

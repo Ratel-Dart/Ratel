@@ -53,6 +53,7 @@ final class ProviderScanner {
       obstacle: obstacle,
     ));
     for (final dependency in dependencies) {
+      if (dependency.element.isOptional) continue;
       _reach(dependency.type, isRequired: dependency.isRequired);
     }
   }

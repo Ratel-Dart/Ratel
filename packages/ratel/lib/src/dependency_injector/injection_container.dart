@@ -1,9 +1,5 @@
-import 'built_instance.dart';
-import 'injected_type.dart';
 import 'injection_scope.dart';
 import 'injector.dart';
-import 'registration.dart';
-import 'registration_table.dart';
 
 final class InjectionContainer {
   InjectionContainer._(this._injector);
@@ -14,81 +10,31 @@ final class InjectionContainer {
   static final Expando<InjectionContainer> _known = Expando();
 
   final Injector _injector;
-  List<Registration> _registrations = const [];
-  final List<InjectionScope> _servers = [];
+  final List<InjectionScope> live = [];
+  final List<InjectionScope> stopped = [];
 
-  late final InjectionScope shared = InjectionScope(_injector, this);
+  late final InjectionScope root = InjectionScope(_injector, this);
 
-  void put(
-    InjectedType<Object?> type,
-    Object? Function() create, {
-    InjectionScope? server,
-  }) {
-    final registrations = [
-      for (final other in server?.bound ?? _registrations)
-        if (other.type != type) other,
-      Registration(type, create),
-    ];
-    if (server == null) {
-      _registrations = registrations;
-    } else {
-      server.bound = registrations;
-    }
-    _refresh(_built);
-  }
+  InjectionScope get newest => live.lastOrNull ?? stopped.lastOrNull ?? root;
 
-  void clear() {
-    _registrations = const [];
-    for (final server in _servers) {
-      server.bound = const [];
-    }
-    _refresh(const {});
-  }
+  InjectionScope get running =>
+      live.lastWhere((server) => server.isServing, orElse: () => newest);
+
+  Iterable<InjectionScope> get scopes => [root, ...live, ...stopped];
 
   void attach(InjectionScope server) {
-    _servers.add(server);
-    _refresh(_built);
+    if (!live.contains(server)) live.add(server);
+    if (stopped.isEmpty) return;
+    stopped.clear();
+    root.forgetServers();
+  }
+
+  void retire(InjectionScope server) {
+    if (live.remove(server)) stopped.add(server);
   }
 
   void detach(InjectionScope server) {
-    final built = _built;
-    if (!_servers.remove(server)) return;
-    final isShared = _servers.any((other) => other.isServing);
-    _refresh({
-      for (final instance in built)
-        if (isShared || instance.provider is Registration) instance,
-    });
-    server.container = InjectionContainer._(_injector)
-      .._registrations = _registrations
-      .._servers.add(server);
-  }
-
-  void share(BuiltInstance instance) {
-    for (final scope in _scopes) {
-      scope.offer(instance);
-    }
-  }
-
-  List<InjectionScope> get _scopes => [shared, ..._servers];
-
-  Set<BuiltInstance> get _built =>
-      {for (final scope in _scopes) ...scope.instances};
-
-  void _refresh(Set<BuiltInstance> built) {
-    final bound = [for (final server in _servers) server.bound];
-    final providers = [
-      for (final server in _servers.reversed) server.providers,
-    ];
-    for (final scope in _scopes) {
-      scope.refresh(
-        RegistrationTable(
-          shared: _registrations,
-          bound: bound,
-          server: scope == shared ? null : scope.bound,
-        ),
-        providers,
-        built,
-      );
-    }
+    live.remove(server);
+    stopped.remove(server);
   }
 }

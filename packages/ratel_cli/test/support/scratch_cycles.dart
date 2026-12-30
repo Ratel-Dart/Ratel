@@ -86,6 +86,24 @@ class NodeController {
 ''',
   };
 
+  static const optionalReference = {
+    'lib/node_controller.dart': '''
+import 'package:ratel/ratel.dart';
+
+import 'services.dart';
+
+@Controller('/nodes')
+class NodeController {
+  NodeController({this.node});
+
+  final Node? node;
+
+  @Get('/')
+  Future<String> list() async => '';
+}
+''',
+  };
+
   static const unusedLoop = {
     'lib/tree_controller.dart': '''
 import 'package:ratel/ratel.dart';

@@ -10,6 +10,7 @@ import '../support/fixtures/injection/memory_storage.dart';
 import '../support/fixtures/injection/note_archive.dart';
 import '../support/fixtures/injection/note_repository.dart';
 import '../support/fixtures/injection/notes_manifest.dart';
+import '../support/fixtures/injection/page_manifest.dart';
 import '../support/fixtures/injection/retry_policy.dart';
 import '../support/fixtures/injection/storage.dart';
 import '../support/fixtures/injection/values_manifest.dart';
@@ -110,6 +111,10 @@ void main() {
       ]);
     });
   }
+
+  test('asks for nothing an optional parameter goes without', () async {
+    expect(await problems(PageManifest.value), isEmpty);
+  });
 
   test('asks for the class around a plain value, not for the value', () async {
     expect(await problems(ValuesManifest.value), [
