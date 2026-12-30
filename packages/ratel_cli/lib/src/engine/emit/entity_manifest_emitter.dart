@@ -5,8 +5,10 @@ import '../analysis/column_types.dart';
 import '../analysis/element_queries.dart';
 import '../model/column_kind.dart';
 import '../model/constructor_argument.dart';
+import '../model/relation_kind.dart';
 import '../model/scanned_column.dart';
 import '../model/scanned_entity.dart';
+import '../model/scanned_relation.dart';
 import 'constant_emitter.dart';
 import 'dart_literal.dart';
 import 'import_allocator.dart';
@@ -77,8 +79,22 @@ final class EntityManifestEmitter {
       ];
       buffer.writeln('          $_o.ColumnDefinition(${parts.join(', ')}),');
     }
+    buffer.writeln('        ],');
+    if (entity.relations.isNotEmpty) {
+      buffer.writeln('        relations: [');
+      for (final relation in entity.relations) {
+        final parts = [
+          'kind: $_o.RelationKind.${relation.kind.name}',
+          'field: ${DartLiteral.string(relation.field)}',
+          'key: ${DartLiteral.string(relation.key)}',
+          'target: ${_target(relation)}',
+        ];
+        buffer
+            .writeln('          $_o.RelationDefinition(${parts.join(', ')}),');
+      }
+      buffer.writeln('        ],');
+    }
     buffer
-      ..writeln('        ],')
       ..writeln('        fromRow: $fromRow,')
       ..writeln('        toRow: $toRow,')
       ..writeln('      ),');
@@ -86,21 +102,25 @@ final class EntityManifestEmitter {
   }
 
   String _fromRow(ScannedEntity entity, String type, String name) {
-    final columns = {for (final column in entity.columns) column.field: column};
+    final readers = <String?, String Function(DartType target)>{
+      for (final column in entity.columns)
+        column.field: (target) => _read(target, column),
+      for (final relation in entity.relations)
+        relation.field: (target) => _load(target, relation),
+    };
     final plan = entity.construction;
     final arguments = StringBuffer();
     for (final argument in plan.arguments) {
       final named = argument.isNamed ? '${argument.name}: ' : '';
-      arguments.writeln('        $named${_argument(argument, columns)},');
+      arguments.writeln('        $named${_argument(argument, readers)},');
     }
     final created =
         plan.arguments.isEmpty ? '$type()' : '$type(\n$arguments      )';
     final cascades = StringBuffer();
     for (final field in plan.assignments) {
-      final column = columns[field.name];
-      if (column == null) continue;
-      cascades
-          .write('\n        ..${field.name} = ${_read(field.type, column)}');
+      final read = readers[field.name];
+      if (read == null) continue;
+      cascades.write('\n        ..${field.name} = ${read(field.type)}');
     }
     return '  static $type $name($_o.EntityRow row) =>\n'
         '      $created$cascades;\n';
@@ -108,10 +128,10 @@ final class EntityManifestEmitter {
 
   String _argument(
     ConstructorArgument argument,
-    Map<String, ScannedColumn> columns,
+    Map<String?, String Function(DartType target)> readers,
   ) {
-    final column = columns[argument.property];
-    if (column != null) return _read(argument.type, column);
+    final read = readers[argument.property];
+    if (read != null) return read(argument.type);
     final value = argument.defaultValue;
     if (value == null) return 'null';
     return ConstantEmitter.emit(value, _types.emit) ?? 'null';
@@ -124,14 +144,29 @@ final class EntityManifestEmitter {
       kind = column.kind;
       type = column.type;
     }
-    final nullable = target is DynamicType || ColumnTypes.isNullable(target);
-    final method = nullable ? '${kind.name}OrNull' : kind.name;
+    final method = _isNullable(target) ? '${kind.name}OrNull' : kind.name;
     final field = DartLiteral.string(column.field);
     if (kind == ColumnKind.enumeration) {
       return 'row.$method($field, ${_types.nonNullable(type)}.values)';
     }
     return 'row.$method($field)';
   }
+
+  String _load(DartType target, ScannedRelation relation) {
+    final method = switch (relation.kind) {
+      RelationKind.manyToOne => 'entityOrNull',
+      RelationKind.oneToMany =>
+        _isNullable(target) ? 'entitiesOrNull' : 'entities',
+    };
+    return 'row.$method<${_target(relation)}>'
+        '(${DartLiteral.string(relation.field)})';
+  }
+
+  String _target(ScannedRelation relation) =>
+      _types.nonNullable(relation.target.thisType);
+
+  static bool _isNullable(DartType target) =>
+      target is DynamicType || ColumnTypes.isNullable(target);
 
   String _toRow(ScannedEntity entity, String type, String name) {
     final entries = StringBuffer();

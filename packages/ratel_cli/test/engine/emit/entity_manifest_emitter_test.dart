@@ -11,6 +11,7 @@ import '../../support/generated_code.dart';
 import '../../support/orm_package.dart';
 import '../../support/scratch_entities.dart';
 import '../../support/scratch_project.dart';
+import '../../support/scratch_relations.dart';
 
 void main() {
   const expectedRows = {
@@ -69,6 +70,14 @@ void main() {
     'kept': {'pages': true, 'thumbnail': true, 'absent': null},
   };
 
+  const expectedRelations = {
+    'plain': [null, null, <Object?>[]],
+    'loaded': ['Ada', 'Ada'],
+    'link': [7, null, 0],
+    'visited': ['Ada', 1],
+    'row': {'id': 1, 'title': 'Hi', 'authorId': 7},
+  };
+
   Future<(ScratchProject, GenerationResult)> generate(
     Map<String, Map<String, String>> packages, {
     Map<String, String> external = const {},
@@ -108,6 +117,11 @@ void main() {
         matches(
             RegExp(r"import 'package:library/entities/book\.dart' as i\d;")),
       );
+    });
+
+    test('mentions no relations, so an older ratel_orm still compiles', () {
+      expect(source, isNot(contains('relations:')));
+      expect(source, isNot(contains('Relation')));
     });
 
     test('describes each entity with its table and columns', () {
@@ -209,6 +223,103 @@ void main() {
     });
   });
 
+  group('with relations', () {
+    late ScratchProject project;
+    late String manifest;
+    late String source;
+    late Map<String, String> prefixes;
+
+    setUpAll(() async {
+      project = await ScratchProject.create(
+        'blog',
+        {...ScratchRelations.blog, ...ScratchRelations.probe},
+        packages: {'ratel_orm': ScratchRelations.ormStub},
+        framework: false,
+      );
+      final result = await project.generate(write: true);
+      expect(result.hasErrors, isFalse, reason: '${result.diagnostics}');
+      manifest = p.join(project.output, EntityManifestEmitter.file);
+      source = File(manifest).readAsStringSync();
+      prefixes = {
+        for (final match
+            in RegExp(r"import 'package:blog/entities/(\w+)\.dart' as (i\d+);")
+                .allMatches(source))
+          match[1]!: match[2]!,
+      };
+    });
+
+    tearDownAll(() => project.dispose());
+
+    test('describes the relations after the columns', () {
+      final user = prefixes['user'];
+      final comment = prefixes['comment'];
+      expect(
+        source,
+        contains("          o.ColumnDefinition(field: 'authorId'),\n"
+            '        ],\n'
+            '        relations: [\n'
+            '          o.RelationDefinition(kind: o.RelationKind.manyToOne, '
+            "field: 'author', key: 'authorId', target: $user.User),\n"
+            '          o.RelationDefinition(kind: o.RelationKind.oneToMany, '
+            "field: 'comments', key: 'postId', target: $comment.Comment),\n"
+            '        ],\n'
+            '        fromRow: _postFromRow,\n'),
+      );
+    });
+
+    test('reads relations through the constructor and by assignment', () {
+      final user = prefixes['user'];
+      expect(
+        source,
+        contains("        author: row.entityOrNull<$user.User>('author'),\n"
+            '        comments: row.entitiesOrNull<${prefixes['comment']}.Comment>'
+            "('comments'),\n"),
+      );
+      expect(
+        source,
+        contains("        posts: row.entities<${prefixes['post']}.Post>"
+            "('posts'),\n"),
+      );
+      expect(
+        source,
+        contains("        ..ownerId = row.integerOrNull('ownerId')\n"
+            "        ..owner = row.entityOrNull<$user.User>('owner')\n"
+            "        ..visits = row.entities<${prefixes['visit']}.Visit>"
+            "('visits');\n"),
+      );
+    });
+
+    test('leaves relations out of the row it writes', () {
+      expect(source, isNot(contains('entity.author,')));
+      expect(source, isNot(contains('entity.comments')));
+      expect(source, isNot(contains('entity.visits')));
+      expect(source, contains("        'authorId': entity.authorId,\n"));
+    });
+
+    test('gives an entity without relations no relations argument', () {
+      expect(
+        source,
+        contains("          o.ColumnDefinition(field: 'name'),\n"
+            '        ],\n'
+            '        fromRow: _labelFromRow,\n'),
+      );
+    });
+
+    test('generates code that analyzes cleanly, one class, no comments',
+        () async {
+      final problems = await GeneratedCode.problems([manifest]);
+      expect(problems[manifest], isEmpty);
+      expect(GeneratedCode.hasComments(manifest), isFalse);
+      expect(GeneratedCode.declarations(manifest), hasLength(1));
+    });
+
+    test('maps loaded relations and leaves the others out', () async {
+      final probe = await project.run('tool/probe.dart');
+      expect(probe.exitCode, 0, reason: '${probe.stdout}${probe.stderr}');
+      expect(jsonDecode('${probe.stdout}'), expectedRelations);
+    });
+  });
+
   group('against the real ratel_orm', () {
     late ScratchProject project;
     late String manifest;
@@ -231,6 +342,24 @@ void main() {
       final probe = await project.run('tool/probe.dart');
       expect(probe.exitCode, 0, reason: '${probe.stdout}${probe.stderr}');
       expect(jsonDecode('${probe.stdout}'), expectedRows);
+    });
+
+    test('maps relations through its runtime', () async {
+      final blog = await ScratchProject.create(
+        'blog',
+        {...ScratchRelations.blog, ...ScratchRelations.probe},
+        external: {'ratel_orm': await OrmPackage.root()},
+        framework: false,
+      );
+      addTearDown(blog.dispose);
+      final result = await blog.generate(write: true);
+      expect(result.diagnostics, isEmpty);
+      final written = p.join(blog.output, EntityManifestEmitter.file);
+      final problems = await GeneratedCode.problems([written]);
+      expect(problems[written], isEmpty);
+      final probe = await blog.run('tool/probe.dart');
+      expect(probe.exitCode, 0, reason: '${probe.stdout}${probe.stderr}');
+      expect(jsonDecode('${probe.stdout}'), expectedRelations);
     });
   }, tags: 'orm');
 }

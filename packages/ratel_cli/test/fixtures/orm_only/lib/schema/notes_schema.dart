@@ -15,5 +15,14 @@ abstract final class NotesSchema {
             'archived INTEGER NOT NULL)',
       ],
     ),
+    Migration(
+      id: '002_create_reminders',
+      up: [
+        'CREATE TABLE reminders ('
+            'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+            'note_id INTEGER NOT NULL, '
+            'due_at TEXT NOT NULL)',
+      ],
+    ),
   ];
 }

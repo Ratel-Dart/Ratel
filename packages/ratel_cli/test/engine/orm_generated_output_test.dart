@@ -68,16 +68,42 @@ void main() {
 
   test('maps the entities of both fixtures', () {
     final app = File(appOutput(EntityManifestEmitter.file)).readAsStringSync();
-    expect(app, contains("o.EntityDefinition<i1.User>(\n"));
+    expect(app, contains("o.EntityDefinition<i1.Article>(\n"));
+    expect(app, contains("o.EntityDefinition<i2.User>(\n"));
     expect(app, contains("table: 'users',"));
     expect(
         app, contains("o.ColumnDefinition(field: 'email', name: 'e_mail'),"));
-    expect(app, contains("row.enumeration('role', i2.UserRole.values)"));
+    expect(app, contains("row.enumeration('role', i3.UserRole.values)"));
     final script =
         File(scriptOutput(EntityManifestEmitter.file)).readAsStringSync();
     expect(script, contains("..archived = row.boolean('archived')"));
     expect(script, contains("'status': entity.status.name,"));
     expect(script, isNot(contains('selected')));
+  });
+
+  test('maps the relations of both fixtures', () {
+    final app = File(appOutput(EntityManifestEmitter.file)).readAsStringSync();
+    expect(
+      app,
+      contains('        relations: [\n'
+          '          o.RelationDefinition(kind: o.RelationKind.manyToOne, '
+          "field: 'author', key: 'authorId', target: i2.User),\n"
+          '        ],\n'),
+    );
+    expect(
+      app,
+      contains('o.RelationDefinition(kind: o.RelationKind.oneToMany, '
+          "field: 'articles', key: 'authorId', target: i1.Article),\n"),
+    );
+    expect(app, contains("author: row.entityOrNull<i2.User>('author'),\n"));
+    expect(
+      app,
+      contains("articles: row.entitiesOrNull<i1.Article>('articles'),\n"),
+    );
+    final script =
+        File(scriptOutput(EntityManifestEmitter.file)).readAsStringSync();
+    expect(script, contains("field: 'reminders', key: 'noteId'"));
+    expect(script, contains("field: 'note', key: 'noteId'"));
   });
 
   test('installs the entities in every isolate of a framework app', () {

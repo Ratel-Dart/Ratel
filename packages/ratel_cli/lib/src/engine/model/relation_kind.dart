@@ -1,0 +1,4 @@
+enum RelationKind {
+  manyToOne,
+  oneToMany,
+}

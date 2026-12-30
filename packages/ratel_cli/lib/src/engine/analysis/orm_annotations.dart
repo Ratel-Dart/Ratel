@@ -10,9 +10,13 @@ abstract final class OrmAnnotations {
   static const column = 'Column';
   static const id = 'Id';
   static const transient = 'Transient';
+  static const manyToOne = 'ManyToOne';
+  static const oneToMany = 'OneToMany';
   static const repository = 'RatelRepository';
 
-  static const fieldAnnotations = [column, id, transient];
+  static const relations = [manyToOne, oneToMany];
+
+  static const fieldAnnotations = [column, id, transient, ...relations];
 
   static DartObject? first(Element element, String name) {
     for (final carrier in _carriers(element)) {
@@ -35,9 +39,14 @@ abstract final class OrmAnnotations {
   static bool isOrmLibrary(Uri uri) =>
       PackageAnnotations.isLibrary(uri, package);
 
-  static InterfaceType? repositoryOf(InterfaceElement element) {
-    for (final type in element.allSupertypes) {
-      if (isOrmType(type, repository)) return type;
+  static bool exports(LibraryElement library, String name) {
+    final element = library.exportNamespace.get2(name);
+    return element is InterfaceElement && isOrmType(element.thisType, name);
+  }
+
+  static InterfaceType? repositoryOf(InterfaceType type) {
+    for (final candidate in [type, ...type.allSupertypes]) {
+      if (isOrmType(candidate, repository)) return candidate;
     }
     return null;
   }

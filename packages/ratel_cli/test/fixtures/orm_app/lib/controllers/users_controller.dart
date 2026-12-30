@@ -19,6 +19,11 @@ class UsersController {
   Future<User> byId(@PathParam('id') int id) async =>
       await users.findById(id) ?? (throw const NotFoundException());
 
+  @Get('/:id/articles')
+  Future<User> withArticles(@PathParam('id') int id) async =>
+      await users.findById(id, include: {'articles.author'}) ??
+      (throw const NotFoundException());
+
   @Post('/')
   Future<Response<User>> create(@Body() UserInput input) async {
     final user = await users.insert(User(

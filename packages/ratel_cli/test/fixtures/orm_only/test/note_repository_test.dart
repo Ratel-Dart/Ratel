@@ -5,7 +5,9 @@ import 'dart:typed_data';
 
 import 'package:orm_only/entities/note.dart';
 import 'package:orm_only/entities/note_status.dart';
+import 'package:orm_only/entities/reminder.dart';
 import 'package:orm_only/repositories/note_repository.dart';
+import 'package:orm_only/repositories/reminder_repository.dart';
 import 'package:orm_only/schema/notes_schema.dart';
 import 'package:ratel_orm/ratel_orm.dart';
 import 'package:ratel_orm/sqlite.dart';
@@ -52,6 +54,35 @@ void main() {
     expect(await notes.withStatus(NoteStatus.done), hasLength(1));
     expect(await notes.deleteById(created.id!), isTrue);
     expect(await notes.findById(created.id!), isNull);
+  });
+
+  test('loads the relations named in include and leaves the others null',
+      () async {
+    final created = await notes.insert(Note(
+      title: 'Water the plants',
+      createdAt: DateTime.utc(2026, 3, 4),
+    ));
+    expect(created.reminders, isNull);
+    final reminders = ReminderRepository(driver);
+    for (final day in [5, 6]) {
+      await reminders.insert(Reminder(
+        noteId: created.id!,
+        dueAt: DateTime.utc(2026, 3, day),
+      ));
+    }
+
+    final found = await notes.findById(created.id!, include: {'reminders'});
+    expect(
+      found?.reminders?.map((reminder) => reminder.dueAt.day),
+      [5, 6],
+    );
+    expect(found?.reminders?.first.note, isNull);
+    final all = await reminders.findAll(include: {'note'});
+    expect(
+      all.map((reminder) => reminder.note?.title),
+      ['Water the plants', 'Water the plants'],
+    );
+    expect((await reminders.findAll()).first.note, isNull);
   });
 
   test('stores a List<int> field as bytes and reads it back', () async {

@@ -25,7 +25,10 @@ abstract final class DiagnosticCodes {
   static const entityEmptyName = 'ratel_entity_empty_name';
   static const entityColumnClash = 'ratel_entity_column_clash';
   static const entityTableClash = 'ratel_entity_table_clash';
+  static const entityRelationType = 'ratel_entity_relation_type';
+  static const entityRelationKey = 'ratel_entity_relation_key';
   static const ormAnnotationMisplaced = 'ratel_orm_annotation_misplaced';
   static const repositoryNotEntity = 'ratel_repository_not_entity';
   static const repositoryIdMismatch = 'ratel_repository_id_mismatch';
+  static const repositoryUnknownInclude = 'ratel_repository_unknown_include';
 }
