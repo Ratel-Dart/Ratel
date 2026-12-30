@@ -1,5 +1,6 @@
 import 'package:ratel_orm/ratel_orm.dart';
 
+import 'article.dart';
 import 'user_role.dart';
 
 @Entity(table: 'users')
@@ -10,6 +11,7 @@ final class User {
     required this.name,
     this.role = UserRole.member,
     required this.createdAt,
+    this.articles,
   });
 
   @Id()
@@ -19,4 +21,6 @@ final class User {
   final String name;
   final UserRole role;
   final DateTime createdAt;
+  @OneToMany(mappedBy: 'authorId')
+  final List<Article>? articles;
 }

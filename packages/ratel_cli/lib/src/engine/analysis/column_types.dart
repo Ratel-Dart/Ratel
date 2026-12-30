@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
+import 'package:analyzer/dart/element/type_system.dart';
 
 import '../model/column_kind.dart';
 
@@ -38,6 +39,13 @@ abstract final class ColumnTypes {
 
   static bool isNullable(DartType type) =>
       type.nullabilitySuffix == NullabilitySuffix.question;
+
+  static bool matches(TypeSystem typeSystem, DartType left, DartType right) {
+    final first = typeSystem.promoteToNonNull(left);
+    final second = typeSystem.promoteToNonNull(right);
+    return typeSystem.isSubtypeOf(first, second) &&
+        typeSystem.isSubtypeOf(second, first);
+  }
 
   static bool _isInt(DartType type) => type.isDartCoreInt && !isNullable(type);
 }

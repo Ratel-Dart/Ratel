@@ -636,6 +636,40 @@ or `SqliteDriver`. Every `RatelCluster.run` isolate gets the entity mapping
 along with the routes. The ORM's README covers columns, naming and
 migrations.
 
+With `ratel_orm` 0.3.0-dev.1 or later, entities can hold other entities, loaded
+only when a query asks for them:
+
+```dart
+@Entity(table: 'articles')
+final class Article {
+  const Article({this.id, required this.authorId, this.author});
+
+  @Id()
+  final int? id;
+  final int authorId;
+  @ManyToOne()
+  final User? author;
+}
+
+final class ArticleRepository extends RatelRepository<Article, int> {
+  ArticleRepository(super.driver);
+}
+
+@Controller('/articles')
+class ArticleController {
+  ArticleController(this.articles);
+
+  final ArticleRepository articles;
+
+  @Get('/')
+  Future<List<Article>> list() => articles.findAll(include: {'author'});
+}
+```
+
+Each relation costs one extra query per 999 distinct keys, not one per row. The
+JSON nests the author, which is `null` without the `include`, and a misspelled
+path is a `file:line` error before the server starts.
+
 Migrating from `RatelDatabase`? See
 [`doc/migration-2.0-database.md`](doc/migration-2.0-database.md).
 

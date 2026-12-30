@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:orm_app/orm_app_bindings.dart';
-import 'package:orm_app/schema/users_schema.dart';
+import 'package:orm_app/schema/app_schema.dart';
 import 'package:ratel/ratel.dart';
 import 'package:ratel_orm/ratel_orm.dart';
 import 'package:ratel_orm/sqlite.dart';
@@ -13,7 +13,7 @@ Future<void> main() async {
     bindings: OrmAppBindings(driver),
     onStartup: () async {
       await driver.open();
-      await Migrator(driver).migrate(UsersSchema.migrations);
+      await Migrator(driver).migrate(AppSchema.migrations);
     },
     onShutdown: driver.close,
   );

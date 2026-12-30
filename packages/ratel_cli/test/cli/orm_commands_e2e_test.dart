@@ -16,6 +16,7 @@ void main() {
   const scriptOutput = [
     'created #1 Buy milk open 2026-01-02T03:04:05.000Z',
     'found #1 Buy milk body=null',
+    'reminder of Buy milk on 2026-02-03T00:00:00.000Z',
     'updated #1 done archived=true',
     'done Buy milk',
     'deleted true',
@@ -185,7 +186,8 @@ void main() {
     expect('$output', contains('changed\n'));
   });
 
-  test('ratel dev serves users CRUD over SQLite with both runtimes', () async {
+  test('ratel dev serves CRUD and relations over SQLite with both runtimes',
+      () async {
     final port = await CliHarness.freePort();
     final (_, output) =
         await start(['dev'], ormApp, environment: {'PORT': '$port'});
@@ -226,6 +228,36 @@ void main() {
     final (listed, listedBody) = await send(port, 'GET', '/users');
     expect(listed, HttpStatus.ok, reason: listedBody);
     expect(jsonDecode(listedBody), [jsonDecode(replacedBody)]);
+
+    final (written, writtenBody) = await send(
+      port,
+      'POST',
+      '/articles',
+      {'title': 'Notes', 'authorId': id},
+    );
+    expect(written, HttpStatus.created, reason: writtenBody);
+    final article = jsonDecode(writtenBody) as Map<String, Object?>;
+    expect(article, containsPair('title', 'Notes'));
+    expect(article, containsPair('authorId', id));
+    expect(article, containsPair('author', null));
+
+    final author = jsonDecode(replacedBody) as Map<String, Object?>;
+    expect(author, containsPair('articles', null));
+    final (feed, feedBody) = await send(port, 'GET', '/articles');
+    expect(feed, HttpStatus.ok, reason: feedBody);
+    expect(jsonDecode(feedBody), [
+      {...article, 'author': author},
+    ]);
+
+    final (related, relatedBody) =
+        await send(port, 'GET', '/users/$id/articles');
+    expect(related, HttpStatus.ok, reason: relatedBody);
+    expect(jsonDecode(relatedBody), {
+      ...author,
+      'articles': [
+        {...article, 'author': author},
+      ],
+    });
 
     final (deleted, deletedBody) = await send(port, 'DELETE', '/users/$id');
     expect(deleted, HttpStatus.noContent, reason: deletedBody);

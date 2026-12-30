@@ -35,7 +35,12 @@ void main() {
     expect(result.files, isEmpty);
     expect(
       result.app.entities.map((entity) => entity.name),
-      unorderedEquals(['Account', 'AccountArchive', 'PrivateFieldEntity']),
+      unorderedEquals([
+        'Account',
+        'AccountArchive',
+        'KeylessEntity',
+        'PrivateFieldEntity',
+      ]),
     );
   });
 
@@ -112,6 +117,25 @@ void main() {
       'account_repository.dart',
       5,
       'Declare it as RatelRepository<Account, int>',
+    ),
+    (
+      DiagnosticCodes.entityRelationType,
+      'stranger_entity.dart',
+      12,
+      'StrangerEntity.record has type PlainRecord?, and PlainRecord is not '
+          'an @Entity',
+    ),
+    (
+      DiagnosticCodes.entityRelationKey,
+      'keyless_entity.dart',
+      12,
+      'Add a field accountId of type int to KeylessEntity',
+    ),
+    (
+      DiagnosticCodes.repositoryUnknownInclude,
+      'archive_repository.dart',
+      8,
+      'AccountArchive has no relations: mark a field with @ManyToOne()',
     ),
   ];
 

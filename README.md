@@ -21,7 +21,7 @@
 |---|---|---|
 | [`ratel`](packages/ratel) | `2.0.0-dev.8` | The HTTP framework: routing, DI, JWT and middleware. It has no database layer. |
 | [`ratel_cli`](packages/ratel_cli) | `2.0.0-dev.8` | The `ratel` command: `create`, `dev`, `build` and `test`. It discovers controllers and `@Entity` classes with the Dart analyzer and keeps the route and entity manifests under `.dart_tool/`, for `ratel` apps, `ratel_orm`-only projects and both together. Installed globally, released in lockstep with `ratel`. |
-| [`ratel_orm`](https://github.com/Ratel-Dart/ratel_orm) | `0.2.0-dev.1` | Lives in its own repository. The driver contract, the Postgres and SQLite drivers, `@Entity` mapping, repositories, a query builder, dialects and migrations. It does not depend on `ratel`. |
+| [`ratel_orm`](https://github.com/Ratel-Dart/ratel_orm) | `0.3.0-dev.1` | Lives in its own repository. The driver contract, the Postgres and SQLite drivers, `@Entity` mapping, relations, repositories, a query builder, dialects and migrations. It does not depend on `ratel`. |
 
 The framework and the ORM are independent projects, like NestJS and Prisma, and
 live in separate repositories. An HTTP app can talk to its database through any

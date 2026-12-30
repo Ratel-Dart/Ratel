@@ -51,9 +51,9 @@ without reflection or hand-written mappers.
 
 The CLI applies the ORM's rules and reports every break of them:
 
-- Every public instance field is a column unless it is marked `@Transient()`,
-  inherited fields and primary-constructor fields included. Getters never
-  are.
+- Every public instance field is a column unless it is marked `@Transient()`
+  or is a [relation](#relations), inherited fields and primary-constructor
+  fields included. Getters never are.
 - An entity has exactly one `@Id()` field.
 - A column is an `int`, `double`, `num`, `String`, `bool`, `DateTime`,
   `Uint8List`, `List<int>` or an enum, each possibly nullable. `toRow` turns a
@@ -71,6 +71,58 @@ The CLI applies the ORM's rules and reports every break of them:
   constructor. Every column must be a parameter of it or a mutable field.
 - A `RatelRepository<T, ID>` stores an `@Entity` of this project, and `ID` is
   the type of its `@Id()` field.
+
+### Relations
+
+With `ratel_orm` 0.3.0-dev.1 or later, a field marked `@ManyToOne()` or
+`@OneToMany()` holds other entities. It is not a column: the CLI writes a
+`RelationDefinition` for it, reads it in `fromRow` and leaves it out of
+`toRow`. An entity without relations generates the same code as before, so an
+app on an older `ratel_orm` is not affected.
+
+```dart
+@Entity(table: 'articles')
+final class Article {
+  const Article({
+    this.id,
+    required this.title,
+    required this.authorId,
+    this.author,
+    this.comments,
+  });
+
+  @Id()
+  final int? id;
+  final String title;
+  final int authorId;
+  @ManyToOne()
+  final User? author;
+  @OneToMany()
+  final List<Comment>? comments;
+}
+```
+
+| Relation | Foreign key | Type of the field |
+| --- | --- | --- |
+| `@ManyToOne(field: 'writerId')` | A column field of this entity, by default the relation's name plus `Id` (`authorId`). | A nullable `@Entity` of this project. |
+| `@OneToMany(mappedBy: 'postId')` | A column field of the other entity, by default this class's name plus `Id` (`articleId`). | A `List` of an `@Entity` of this project, nullable to tell "not loaded" from "empty". |
+
+The foreign key has the type of the id it points at, nullable or not. Like a
+column, a relation is a constructor parameter or a mutable field.
+
+The CLI also reads the `include` of every `findAll`, `findById` and `find`
+called on a `RatelRepository` in `lib/` and next to the entrypoint. A string
+literal that names no relation, such as `include: {'autor'}` or
+`include: {'comments.autor'}`, is an error that lists the relations the entity
+has. A path built at run time, or kept in a constant, is checked by `ratel_orm`
+when the query runs.
+
+A route may return an entity with relations. A relation that was not loaded is
+`null` in the JSON, or `[]` for a non-nullable `List`, and a loaded one is
+nested. Entities that point at each other are fine: the ORM loads only as deep
+as the `include` path says, so the JSON stops there too.
+
+### Isolates and plain dart
 
 With `ratel` in the project too, the route manifest lists a hook in
 `isolateSetup` that installs the entity manifest, so every isolate that
@@ -131,16 +183,19 @@ recognises their annotations and classes by package and name.
 | `ratel_entity_generic` | An `@Entity` class has type parameters. |
 | `ratel_entity_no_id` | An entity has no `@Id()` field. |
 | `ratel_entity_multiple_ids` | An entity marks more than one field with `@Id()`. |
-| `ratel_entity_not_constructible` | An entity has no public unnamed constructor that takes its columns, or a parameter it skips has a default that cannot be copied. |
-| `ratel_entity_unsettable_field` | A final column is not a constructor parameter. Add it to the constructor, or mark it `@Transient()`. |
-| `ratel_entity_unsupported_type` | A column has a type no column can hold. Change the type, or mark the field `@Transient()`. |
-| `ratel_entity_private_field` | A private field of an entity is not stored (a warning), or a private field is marked `@Column()` or `@Id()` (an error). |
+| `ratel_entity_not_constructible` | An entity has no public unnamed constructor that takes its columns and relations, or a parameter it skips has a default that cannot be copied. |
+| `ratel_entity_unsettable_field` | A final column or relation is not a constructor parameter. Add it to the constructor, or mark a column `@Transient()`. |
+| `ratel_entity_unsupported_type` | A column has a type no column can hold. Change the type, mark a field that holds entities `@ManyToOne()` or `@OneToMany()`, or mark the field `@Transient()`. |
+| `ratel_entity_private_field` | A private field of an entity is not stored (a warning), or a private field is marked `@Column()`, `@Id()`, `@ManyToOne()` or `@OneToMany()` (an error). |
 | `ratel_entity_empty_name` | `@Entity(table: '')` or `@Column(name: '')`. |
 | `ratel_entity_column_clash` | Two fields of an entity map to the same column name. |
 | `ratel_entity_table_clash` | Two entities map to the same table (a warning). |
-| `ratel_orm_annotation_misplaced` | `@Column`, `@Id` or `@Transient` outside an entity's fields, `@Column` or `@Id` on a getter, setter or static field, `@Id` together with `@Transient`, or `@Entity` on something that is not a class. |
+| `ratel_entity_relation_type` | A relation points at something that is not an `@Entity` of this project, a `@ManyToOne` field is a `List` or not nullable, a `@OneToMany` field is not a `List` of entities, or the constructor parameter of a relation cannot take it. |
+| `ratel_entity_relation_key` | The foreign key of a relation is empty, is not a column field of the entity that should hold it, is itself a relation, or has another type than the id it points at. Add the field, or name the right one with `@ManyToOne(field:)` or `@OneToMany(mappedBy:)`. |
+| `ratel_orm_annotation_misplaced` | `@Column`, `@Id`, `@Transient`, `@ManyToOne` or `@OneToMany` outside an entity's fields, any of them but `@Transient` on a getter, setter or static field, `@Id` together with `@Transient`, a relation that is also marked as a column, an id, `@Transient` or the other kind of relation, or `@Entity` on something that is not a class. |
 | `ratel_repository_not_entity` | A `RatelRepository<T, ID>` stores a `T` that is not an `@Entity` of this project. |
 | `ratel_repository_id_mismatch` | The `ID` of a `RatelRepository<T, ID>` is not the type of the entity's `@Id()` field. |
+| `ratel_repository_unknown_include` | A string in the `include` of `findAll`, `findById` or `find` names no relation of the entity. |
 | `ratel_missing_main` | The entrypoint declares no `main`. |
 | `ratel_unsupported_main` | The entrypoint's `main` takes more than one parameter. |
 | `ratel_no_controllers` | A project with `ratel` has no `@Controller` class (a warning). |

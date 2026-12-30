@@ -8,6 +8,7 @@ import 'analysis/controller_scanner.dart';
 import 'analysis/dto_collector.dart';
 import 'analysis/entity_scanner.dart';
 import 'analysis/entry_signature_reader.dart';
+import 'analysis/include_checks.dart';
 import 'analysis/repository_checks.dart';
 import 'diagnostics/diagnostic_codes.dart';
 import 'diagnostics/diagnostic_severity.dart';
@@ -54,7 +55,8 @@ final class GenerationRun {
 
   Future<GenerationResult> run() async {
     final diagnostics = <RatelDiagnostic>[];
-    final libraries = await _libraries();
+    final resolved = await _libraries();
+    final libraries = [for (final library in resolved) library.element];
     final controllers = <ScannedController>[
       if (runtimes.framework)
         for (final library in libraries)
@@ -64,6 +66,7 @@ final class GenerationRun {
     if (runtimes.orm) {
       entities.addAll(EntityScanner.scan(libraries, diagnostics));
       RepositoryChecks.check(libraries, entities, diagnostics);
+      IncludeChecks.check(resolved, entities, diagnostics);
     }
     final app = ScannedApp(
       controllers: controllers,
@@ -130,11 +133,11 @@ final class GenerationRun {
     return GenerationResult(app: app, files: files, diagnostics: diagnostics);
   }
 
-  Future<List<LibraryElement>> _libraries() async {
-    final libraries = <LibraryElement>[];
+  Future<List<ResolvedLibraryResult>> _libraries() async {
+    final libraries = <ResolvedLibraryResult>[];
     for (final path in ScanScope.files(root, entrypoint: entrypoint)) {
       final result = await analyzer.session.getResolvedLibrary(path);
-      if (result is ResolvedLibraryResult) libraries.add(result.element);
+      if (result is ResolvedLibraryResult) libraries.add(result);
     }
     return libraries;
   }
@@ -195,7 +198,7 @@ final class GenerationRun {
           '@Controller() instead of extending it.';
     }
     if (message.contains("'Json'") &&
-        diagnostic.diagnosticCode.lowerCaseName.startsWith('undefined')) {
+        diagnostic.diagnosticCode.isUnresolvedIdentifier) {
       return '$message @Json was removed: Ratel generates JSON codecs from '
           'route signatures; delete the annotation.';
     }

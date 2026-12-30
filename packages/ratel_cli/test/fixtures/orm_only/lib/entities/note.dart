@@ -1,6 +1,7 @@
 import 'package:ratel_orm/ratel_orm.dart';
 
 import 'note_status.dart';
+import 'reminder.dart';
 
 @Entity(table: 'notes')
 final class Note {
@@ -11,6 +12,7 @@ final class Note {
     required this.createdAt,
     this.body,
     this.attachment,
+    this.reminders,
     this.selected = false,
   });
 
@@ -22,6 +24,8 @@ final class Note {
   final DateTime createdAt;
   final String? body;
   final List<int>? attachment;
+  @OneToMany()
+  final List<Reminder>? reminders;
   bool archived = false;
   @Transient()
   final bool selected;

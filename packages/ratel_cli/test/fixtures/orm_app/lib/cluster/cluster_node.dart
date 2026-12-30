@@ -8,7 +8,7 @@ import 'package:ratel_orm/sqlite.dart';
 import '../entities/user.dart';
 import '../orm_app_bindings.dart';
 import '../repositories/user_repository.dart';
-import '../schema/users_schema.dart';
+import '../schema/app_schema.dart';
 
 abstract final class ClusterNode {
   static void start(List<String> args) => unawaited(_serve());
@@ -16,7 +16,7 @@ abstract final class ClusterNode {
   static Future<void> _serve() async {
     final driver = SqliteDriver.memory();
     await driver.open();
-    await Migrator(driver).migrate(UsersSchema.migrations);
+    await Migrator(driver).migrate(AppSchema.migrations);
     final seeded = await UserRepository(driver).insert(User(
       email: 'node@example.com',
       name: 'Node',

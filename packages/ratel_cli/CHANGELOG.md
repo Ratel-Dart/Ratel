@@ -1,5 +1,19 @@
 ## 2.0.0-dev.8 (unreleased)
 
+- The CLI generates the relations of `ratel_orm` entities. A field marked
+  `@ManyToOne()` or `@OneToMany()` becomes a `RelationDefinition` in the entity
+  manifest, with its foreign key worked out from the names or taken from
+  `field:` and `mappedBy:`, and `fromRow` reads what `include` loaded. Entities
+  without relations generate the same code as before, so an app on a
+  `ratel_orm` older than 0.3.0-dev.1 keeps working.
+- A string literal in the `include` of `findAll`, `findById` or `find` that
+  names no relation is reported before the app starts, with the relations the
+  entity has.
+- New diagnostics for relations: `ratel_entity_relation_type`,
+  `ratel_entity_relation_key` and `ratel_repository_unknown_include`.
+  `ratel_entity_unsupported_type` suggests `@ManyToOne()` or `@OneToMany()` for
+  a field that holds an entity or a `List` of one, when the `ratel_orm` of the
+  project has them.
 - The generated entity toRow now writes a List<int> column as a Uint8List, so it
   is stored as bytes on every driver. Before, the Postgres driver bound it as an
   integer array, which failed or stored the wrong value on a bytea column.
