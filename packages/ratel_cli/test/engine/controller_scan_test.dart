@@ -29,6 +29,7 @@ void main() {
         'GreetingController',
         'ItemsController',
         'CatalogController',
+        'MembersController',
         'HealthController',
       ]),
     );
@@ -113,7 +114,30 @@ void main() {
       'Item': (true, true),
       'Tag': (true, true),
       'Page<Item>': (true, false),
+      'NewMember': (true, true),
+      'Address': (true, true),
+      'LegacyContact': (true, true),
     });
+  });
+
+  test('records the constraints of a route parameter', () {
+    final list = named('MembersController')
+        .routes
+        .singleWhere((route) => route.methodName == 'list');
+    expect(
+      {
+        for (final parameter in list.parameters)
+          parameter.bindingName: [
+            for (final constraint in parameter.constraints) constraint.source,
+          ],
+      },
+      {
+        'limit': ['@Min(1)', '@Max(100)'],
+        'active': <String>[],
+        'X-Team': ['@Slug()'],
+        'session': ['@Size(min: 4)'],
+      },
+    );
   });
 
   test('knows which controllers it can construct itself', () {

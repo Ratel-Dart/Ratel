@@ -54,7 +54,7 @@ void main() {
     final body = jsonDecode(await utf8.decodeStream(res));
 
     expect(res.statusCode, 413);
-    expect(body['error'], 'Request body exceeds the limit of 256 bytes');
+    expect(body['detail'], 'Request body exceeds the limit of 256 bytes');
   });
 
   test('keeps serving the same connection after a 413', () async {
@@ -74,7 +74,7 @@ void main() {
     final body = jsonDecode(await utf8.decodeStream(res));
 
     expect(res.statusCode, 404);
-    expect(body['error'], 'Not Found');
+    expect(body['title'], 'Not Found');
   });
 
   test('accepts a body that fits the limit', () async {

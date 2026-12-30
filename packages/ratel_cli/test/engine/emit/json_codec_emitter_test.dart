@@ -85,8 +85,7 @@ void main() {
       );
       expect(
         manifest,
-        matches(
-            RegExp(r"_tagFromJson\(r\.JsonValues\.object\(e\d+, 'tags'\)\)")),
+        contains('r.JsonValues.list(r.JsonValues.object(_tagFromJson))'),
       );
     });
 
@@ -115,15 +114,15 @@ void main() {
       });
     });
 
-    test('turns bad input into field-level 400 messages', () {
-      expect(probe['missing'], 'Field "id" is required');
+    test('turns bad input into field errors with their full path', () {
+      expect(probe['missing'], 'id is required');
       expect(
         probe['date'],
-        'Field "createdAt" must be an ISO-8601 date-time string',
+        'createdAt must be an ISO-8601 date-time string',
       );
-      expect(probe['nested'], 'Field "label" is required');
-      expect(probe['enum'], 'Field "status" must be one of draft, published');
-      expect(probe['list'], 'Field "tags" must be a JSON array');
+      expect(probe['nested'], 'tags[0].label is required');
+      expect(probe['enum'], 'status must be one of draft, published');
+      expect(probe['list'], 'tags must be a JSON array');
     });
 
     test('encodes each instantiation of a generic DTO', () {
@@ -224,12 +223,12 @@ void main() {
     test('encodes an enum by the name it decodes from', () {
       expect(manifest, contains('EnumName('));
       expect(probe['grade'], containsPair('grade', 'high'));
-      expect(probe['wrongGrade'], 'Field "grade" must be one of low, high');
+      expect(probe['wrongGrade'], 'grade must be one of low, high');
     });
 
     test('answers 400 for a late field the JSON leaves out', () {
-      expect(manifest, contains("value.token = r.JsonValues.string("));
-      expect(probe['missingLate'], 'Field "token" is required');
+      expect(manifest, contains('    value.token = tokenValue!;'));
+      expect(probe['missingLate'], 'token is required');
     });
 
     test('builds a concrete interface class', () {
@@ -237,7 +236,8 @@ void main() {
     });
 
     test('calls the toJson and fromJson a class declares', () {
-      expect(manifest, matches(RegExp(r'i\d+\.User\.fromJson\(json\)')));
+      expect(
+          manifest, matches(RegExp(r'i\d+\.User\.fromJson\(fields\.json\)')));
       expect(manifest, contains('=> value.toJson();'));
       expect(probe['user'], {'first_name': 'Ada'});
       expect(probe['raw'], {'first_name': 'Ada'});

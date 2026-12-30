@@ -6,6 +6,8 @@ import '../model/json_kind.dart';
 import 'ratel_annotations.dart';
 
 abstract final class JsonTypes {
+  static const _maxDepth = 12;
+
   static const _core = {
     'int': JsonKind.integer,
     'double': JsonKind.real,
@@ -107,6 +109,8 @@ abstract final class JsonTypes {
     final suffix = isNullable(type) ? '?' : '';
     return '${element.library.uri}#${element.name}$arguments$suffix';
   }
+
+  static bool grows(InterfaceType type) => depth(type) > _maxDepth;
 
   static int depth(DartType type) {
     if (type is! InterfaceType) return 1;

@@ -10,7 +10,8 @@ abstract final class TicketCodec {
 
   static Map<String, Object?> _encode(Ticket value) => {'id': value.id};
 
-  static Ticket _decode(Map<String, Object?> json) {
+  static Ticket _decode(JsonFields fields) {
+    final json = fields.json;
     final instance = Ticket();
     if (json.containsKey('id')) instance.id = json['id'] as int;
     return instance;

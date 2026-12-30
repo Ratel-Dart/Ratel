@@ -18,10 +18,7 @@ abstract final class ConstructionPlanner {
     if (element is! ClassElement || element.isAbstract || element.isSealed) {
       return (plan: null, problem: '$name is abstract');
     }
-    final constructor = type.constructors
-        .where((constructor) =>
-            constructor.name == 'new' && !constructor.isPrivate)
-        .firstOrNull;
+    final constructor = _constructorOf(type);
     if (constructor == null) {
       return (plan: null, problem: '$name has no public unnamed constructor');
     }
@@ -32,7 +29,7 @@ abstract final class ConstructionPlanner {
     final arguments = <ConstructorArgument>[];
     final skipped = <ConstructorArgument>[];
     for (final parameter in constructor.formalParameters) {
-      final property = _property(parameter, byName);
+      final property = propertyOf(parameter, byName);
       final argument = ConstructorArgument(
         element: parameter,
         name: parameter.name ?? '',
@@ -74,7 +71,13 @@ abstract final class ConstructionPlanner {
     );
   }
 
-  static String? _property(
+  static ConstructorElement? _constructorOf(InterfaceType type) => type
+      .constructors
+      .where(
+          (constructor) => constructor.name == 'new' && !constructor.isPrivate)
+      .firstOrNull;
+
+  static String? propertyOf(
     FormalParameterElement parameter,
     Map<String, ScannedField> properties,
   ) {

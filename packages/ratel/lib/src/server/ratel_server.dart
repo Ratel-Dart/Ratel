@@ -9,6 +9,7 @@ import '../exceptions/bad_request_exception.dart';
 import '../exceptions/http_status_exception.dart';
 import '../exceptions/method_not_allowed_exception.dart';
 import '../exceptions/not_found_exception.dart';
+import '../http/problem_details.dart';
 import '../http/request_context.dart';
 import '../http/request_limits.dart';
 import '../http/response.dart';
@@ -197,17 +198,14 @@ class RatelServer {
   Future<void> _upgrade(HttpRequest request, JwtValidator? jwtValidator) async {
     final route = registry.socketFor(request.uri.path);
     if (route == null) {
-      await Response(
-        statusCode: HttpStatus.notFound,
-        data: {'error': 'Not Found'},
-      ).send(request.response, codecs: registry.codecs);
+      await _refuse(request, ProblemDetails.of(const NotFoundException()));
       return;
     }
     final ctx = RequestContext(request, registry: registry, limits: limits);
     try {
       final refusal = await _authorizeSocket(route, ctx, jwtValidator);
       if (refusal != null) {
-        await refusal.send(request.response, codecs: registry.codecs);
+        await _refuse(request, refusal);
         return;
       }
       final socket = await WebSocketTransformer.upgrade(request);
@@ -216,6 +214,11 @@ class RatelServer {
       RatelLogger.instance
           .severe('Failed to handle a socket upgrade', e, stackTrace);
     }
+  }
+
+  Future<void> _refuse(HttpRequest request, Response refusal) {
+    request.response.persistentConnection = false;
+    return refusal.send(request.response);
   }
 
   Future<Response?> _authorizeSocket(
@@ -231,7 +234,7 @@ class RatelServer {
         'Refused socket ${route.path} [$correlationId]: it is @Protected and '
         'RatelServer has no jwtKey',
       );
-      return _internalServerError(correlationId);
+      return ProblemDetails.internal(correlationId);
     }
     try {
       final claims = await JwtAuthorizer.claims(jwtValidator, ctx.request);
@@ -239,7 +242,7 @@ class RatelServer {
       JwtAuthorizer.requireRoles(claims, route.requiredRoles);
       return null;
     } on HttpStatusException catch (e) {
-      return _statusResponse(e);
+      return ProblemDetails.of(e);
     }
   }
 
@@ -259,11 +262,8 @@ class RatelServer {
       );
     } on JsonUnsupportedObjectError catch (e, stackTrace) {
       final correlationId = _logUnhandled(ctx, e.cause ?? e, stackTrace);
-      await _internalServerError(correlationId).send(
-        request.response,
-        includeBody: includeBody,
-        codecs: registry.codecs,
-      );
+      await ProblemDetails.replacing(response, correlationId)
+          .send(request.response, includeBody: includeBody);
     }
   }
 
@@ -304,21 +304,13 @@ class RatelServer {
       try {
         return await step();
       } on HttpStatusException catch (e) {
-        return _statusResponse(e);
+        return ProblemDetails.of(e);
       } catch (e, stackTrace) {
         final correlationId = _logUnhandled(ctx, e, stackTrace);
         return await _handleError(e, stackTrace, ctx) ??
-            _internalServerError(correlationId);
+            ProblemDetails.internal(correlationId);
       }
     };
-  }
-
-  static Response _statusResponse(HttpStatusException e) {
-    return Response(
-      statusCode: e.statusCode,
-      data: {'error': e.message},
-      headers: e.headers,
-    );
   }
 
   String _logUnhandled(
@@ -333,13 +325,6 @@ class RatelServer {
       stackTrace,
     );
     return correlationId;
-  }
-
-  static Response _internalServerError(String correlationId) {
-    return Response(
-      statusCode: HttpStatus.internalServerError,
-      data: {'error': 'Internal Server Error', 'correlationId': correlationId},
-    );
   }
 
   Future<Response?> _handleError(

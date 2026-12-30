@@ -10,7 +10,8 @@ abstract final class UserPatchCodec {
 
   static Map<String, Object?> _encode(UserPatch value) => {'name': value.name};
 
-  static UserPatch _decode(Map<String, Object?> json) {
+  static UserPatch _decode(JsonFields fields) {
+    final json = fields.json;
     final instance = UserPatch();
     if (json.containsKey('name')) instance.name = json['name'] as String;
     return instance;

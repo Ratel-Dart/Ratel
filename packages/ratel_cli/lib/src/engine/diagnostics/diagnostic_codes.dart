@@ -11,6 +11,10 @@ abstract final class DiagnosticCodes {
   static const dtoNotConstructible = 'ratel_dto_not_constructible';
   static const dtoAbstract = 'ratel_dto_abstract';
   static const dtoUnsupportedType = 'ratel_dto_unsupported_type';
+  static const constraintUnsupportedType = 'ratel_constraint_unsupported_type';
+  static const constraintInvalidArgument = 'ratel_constraint_invalid_argument';
+  static const constraintNotCopyable = 'ratel_constraint_not_copyable';
+  static const constraintMisplaced = 'ratel_constraint_misplaced';
   static const unsupportedMain = 'ratel_unsupported_main';
   static const missingMain = 'ratel_missing_main';
   static const noControllers = 'ratel_no_controllers';

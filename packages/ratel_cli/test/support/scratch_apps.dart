@@ -144,6 +144,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ratel/ratel.dart';
+import 'package:ratel/runtime.dart';
 import 'package:newsroom/models/article.dart';
 import 'package:newsroom/models/page.dart';
 import 'package:newsroom/models/search.dart';
@@ -156,9 +157,12 @@ void main() {
   final codecs = JsonCodecs(RatelAppManifest.manifest.jsonCodecs);
   Object? decode(Map<String, Object?> json) {
     try {
-      return codecs.forType(Article)!.decode!(json);
-    } on BadRequestException catch (error) {
-      return error.message;
+      final report = FieldReport();
+      final article = codecs.forType(Article)!.decode!(JsonFields(json, report));
+      report.verify();
+      return article;
+    } on ValidationException catch (failure) {
+      return failure.errors.join(', ');
     }
   }
 
@@ -386,6 +390,7 @@ import 'package:conversions/models/pair.dart';
 import 'package:conversions/models/signup.dart';
 import 'package:conversions/models/user.dart';
 import 'package:ratel/ratel.dart';
+import 'package:ratel/runtime.dart';
 
 import '../.dart_tool/ratel/build/ratel_app_manifest.dart';
 
@@ -397,9 +402,12 @@ void main() {
 
   Object? roundTrip(Type type, Map<String, Object?> json) {
     try {
-      return encode(codecs.forType(type)!.decode!(json));
-    } on BadRequestException catch (error) {
-      return error.message;
+      final report = FieldReport();
+      final value = codecs.forType(type)!.decode!(JsonFields(json, report));
+      report.verify();
+      return encode(value);
+    } on ValidationException catch (failure) {
+      return failure.errors.join(', ');
     }
   }
 
@@ -489,7 +497,9 @@ class Mismatch {
 ''',
     'lib/models/span.dart': '''
 class Span {
-  const Span(this.seconds);
+  const Span._(this.seconds);
+
+  static const second = Span._(1);
 
   final int seconds;
 }
@@ -498,7 +508,7 @@ class Span {
 import 'span.dart';
 
 class Timed {
-  Timed({this.span = const Span(1)});
+  Timed({this.span = Span.second});
 
   final Span span;
 }
@@ -543,7 +553,10 @@ class Window(final (int, int) range, final Stream<int>? feed);
 import 'package:ratel/ratel.dart';
 
 @Json()
-class Legacy {}
+class Legacy {
+  @Json
+  int? count;
+}
 ''',
     'lib/faulty_controller.dart': '''
 import 'package:ratel/ratel.dart';
@@ -613,6 +626,8 @@ import 'package:ratel/ratel.dart';
 enum Tone { soft, loud }
 
 enum _Mood { calm }
+
+enum Volume { loud, _muted }
 
 class Point(final int x, final int y) {
   int get sum => x + y;
@@ -684,6 +699,21 @@ class Mutable {
 
 abstract class Shape {}
 
+class Amount {
+  const Amount.of(this.value, {this.tone = Tone.soft});
+
+  const Amount._(this.value) : tone = Tone.soft;
+
+  static const none = Amount._(0);
+
+  final num value;
+  final Tone tone;
+}
+
+class _Silent {
+  const _Silent();
+}
+
 class Defaults {
   Defaults({
     this.a = 1,
@@ -698,6 +728,13 @@ class Defaults {
     this.j = const Duration(seconds: 1),
     this.k = double.infinity,
     this.l = 3,
+    this.m = const Amount.of(1.5, tone: Tone.loud),
+    this.n = const [Amount.of(2)],
+    this.o = Amount.none,
+    this.p = const _Silent(),
+    this.q = const [_Silent()],
+    this.r = Volume._muted,
+    this.s = const [Volume._muted],
   });
 
   final int a;
@@ -712,6 +749,13 @@ class Defaults {
   final Duration j;
   final double k;
   final double l;
+  final Amount m;
+  final List<Amount> n;
+  final Amount o;
+  final Object p;
+  final List<Object> q;
+  final Volume r;
+  final List<Volume> s;
 }
 
 typedef Tags = List<String>;

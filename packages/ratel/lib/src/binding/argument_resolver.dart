@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../exceptions/bad_request_exception.dart';
+import '../exceptions/validation_exception.dart';
 import '../http/multipart_data.dart';
 import '../http/multipart_parser.dart';
 import '../http/request_body_reader.dart';
@@ -9,6 +9,9 @@ import '../http/request_parameters.dart';
 import '../routing/parameter_location.dart';
 import '../routing/route_parameter.dart';
 import '../serialization/json_codecs.dart';
+import '../serialization/json_fields.dart';
+import '../serialization/json_mismatch.dart';
+import '../validation/field_report.dart';
 
 abstract final class ArgumentResolver {
   static Future<List<Object?>> resolve(
@@ -24,10 +27,12 @@ abstract final class ArgumentResolver {
             maxDrainBytes: ctx.limits.maxBodyDrainBytes,
           )
         : null;
-    final arguments = <Object?>[];
-    for (final parameter in parameters) {
-      arguments.add(await _resolve(parameter, ctx, codecs, multipart));
-    }
+    final report = FieldReport();
+    final arguments = [
+      for (final parameter in parameters)
+        await _resolve(parameter, ctx, codecs, multipart, report),
+    ];
+    report.verify();
     return arguments;
   }
 
@@ -50,34 +55,49 @@ abstract final class ArgumentResolver {
     RequestContext ctx,
     JsonCodecs codecs,
     MultipartData? multipart,
+    FieldReport report,
   ) async =>
       switch (parameter.location) {
         ParameterLocation.path =>
-          _coerce(parameter, ctx.pathParams[parameter.name]),
+          _coerce(parameter, ctx.pathParams[parameter.name], report),
         ParameterLocation.query => _coerce(
             parameter,
             RequestParameters.queryValue(ctx.request.uri, parameter.name),
+            report,
           ),
         ParameterLocation.header => _coerce(
             parameter,
-            ctx.request.headers.value(parameter.name),
+            RequestParameters.headerValue(ctx.request.headers, parameter.name),
+            report,
           ),
         ParameterLocation.cookie => _coerce(
             parameter,
             RequestParameters.cookieValue(ctx.request.cookies, parameter.name),
+            report,
           ),
-        ParameterLocation.body =>
-          _decodeBody(parameter, await _bodyJson(ctx, multipart), codecs),
+        ParameterLocation.body => _decodeBody(
+            parameter,
+            await _bodyJson(ctx, multipart),
+            codecs,
+            report,
+          ),
         ParameterLocation.context => ctx,
         ParameterLocation.multipart => multipart,
         ParameterLocation.webSocket => null,
       };
 
-  static Object? _coerce(RouteParameter parameter, String? value) {
-    if (value == null && parameter.isRequired) {
-      throw BadRequestException('Parameter "${parameter.name}" is required');
-    }
-    return RequestParameters.coerce(parameter.name, value, parameter.type);
+  static Object? _coerce(
+    RouteParameter parameter,
+    String? value,
+    FieldReport report,
+  ) {
+    final at = report.field(parameter.name);
+    final start = at.mark;
+    final argument = RequestParameters.coerce(value, parameter.type, at);
+    if (at.failedSince(start)) return null;
+    if (argument == null && parameter.isRequired) return at.missing();
+    at.check(argument, parameter.constraints);
+    return argument;
   }
 
   static Future<Map<String, dynamic>> _bodyJson(
@@ -107,6 +127,7 @@ abstract final class ArgumentResolver {
     RouteParameter parameter,
     Map<String, dynamic> json,
     JsonCodecs codecs,
+    FieldReport report,
   ) {
     final decode = codecs.forType(parameter.type)?.decode;
     if (decode == null) {
@@ -115,12 +136,23 @@ abstract final class ArgumentResolver {
         'parameter "${parameter.name}".',
       );
     }
+    final fields = JsonFields(json, report);
+    final Object? body;
     try {
-      return decode(json);
-    } on TypeError {
-      throw BadRequestException(
-        'Request body does not match ${parameter.type}',
+      body = decode(fields);
+    } on ValidationException catch (failure) {
+      if (failure.errors.isEmpty) rethrow;
+      return report.include(failure);
+    } catch (error) {
+      if (!JsonMismatch.isCausedBy(error)) rethrow;
+      return report.refusedBody(parameter.type);
+    }
+    if (body == null && !fields.hasErrors) {
+      throw StateError(
+        'The JSON decoder of ${parameter.type} returned null without '
+        'reporting what is wrong.',
       );
     }
+    return body;
   }
 }

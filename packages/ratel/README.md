@@ -15,6 +15,8 @@ a clean way to build RESTful APIs, with built-in support for:
   prefixes
 - **JSON bodies without boilerplate**: request and response classes are
   converted by code generated from the route signatures, with no annotation
+- **Declarative validation** with `@NotBlank`, `@Size`, `@Min`, `@Email` and
+  constraints of your own, answered with every problem at once
 - **No database lock-in**: the framework has no database layer, so any client
   plugs in through dependency injection and the startup and shutdown hooks.
   The separate [`ratel_orm`](https://github.com/Ratel-Dart/ratel_orm) package is
@@ -138,6 +140,11 @@ segment beats a `:name` segment, so `/users/me` reaches its own route even if
 are matched, in the request and in the route, and a path whose escapes do not
 decode to valid UTF-8 answers `400`. A decoded parameter can contain `/` and
 `..` (from `..%2Fsecret`), so check it before using it in a file path.
+
+A parameter typed `int`, `double`, `num` or `bool` is read by the same rules as
+a field of a [form](#json): `?active=banana` answers `400` for a `bool`, and a
+blank value (`?limit=`) counts as a missing one. A header sent more than once
+arrives as one value, joined with commas.
 
 ```dart
 @Controller('/api/v1')
@@ -314,13 +321,9 @@ method is encoded by calling it, and one with a `fromJson(Map<String, dynamic>
 json)` constructor is decoded through it, so classes from `json_serializable`
 or `freezed` keep their key names. Such a class may be abstract.
 
-**Errors.** A body that does not fit answers `400` and names the field:
-
-```
-{"error":"Field \"id\" is required"}
-{"error":"Field \"id\" must be an integer"}
-{"error":"Field \"status\" must be one of draft, published"}
-```
+**Errors.** A body that does not fit answers `400` and lists every field that
+is missing or has the wrong type, however deep it is nested. See
+[Validation](#validation) for the response and for constraints on the values.
 
 **Forms.** `application/x-www-form-urlencoded` and `multipart/form-data`
 fields are strings, so a scalar is also read from a string: `"3"` is an
@@ -343,25 +346,214 @@ signature declares rather than a subclass.
 `Future<Page<Article>>` generates one for `Page<Article>`, with the `items`
 of a `final List<T> items` field encoded as `Article`s.
 
+## Validation
+
+Annotate the fields of a body class with what they accept. There is nothing to
+register and no validator to call: a route only runs with input that meets its
+constraints.
+
+```dart
+final class Address {
+  const Address({required this.street});
+
+  @NotBlank()
+  final String street;
+}
+
+final class CreateUser {
+  const CreateUser({
+    required this.name,
+    required this.email,
+    this.age,
+    this.address,
+    this.tags = const [],
+  });
+
+  @NotBlank()
+  @Size(max: 80)
+  final String name;
+  @Email()
+  final String email;
+  @Min(18)
+  final int? age;
+  final Address? address;
+  @Size(max: 5)
+  final List<String> tags;
+}
+
+@Controller('/users')
+class UserController {
+  @Post('/')
+  Future<Response<CreateUser>> create(@Body() CreateUser user) async =>
+      Response.json(statusCode: 201, data: user);
+
+  @Get('/')
+  Future<List<CreateUser>> list(@Param() @Min(1) @Max(100) int? limit) async =>
+      const [];
+}
+```
+
+A bad request answers `400` with every problem at once: missing fields, values
+of the wrong type and violated constraints, in the body and in the parameters.
+`POST /users` with `{"name":" ","age":"x","address":{},"tags":["a"]}` answers:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Request validation failed",
+  "errors": [
+    {"field": "name", "rule": "notBlank", "message": "must not be blank"},
+    {"field": "email", "rule": "required", "message": "is required"},
+    {"field": "age", "rule": "type", "message": "must be an integer"},
+    {"field": "address.street", "rule": "required", "message": "is required"}
+  ]
+}
+```
+
+`field` is the path to the value: `address.street` inside a nested class,
+`items[2].name` inside a list or a set, `prices["en-US"].amount` under the key
+of a map, and the name of the query, path, header or cookie parameter. `rule`
+is `required`, `type`, `depth` or the rule of a constraint. A body that cannot
+be read at all, such as malformed JSON, has a `detail` and no `errors`.
+
+The size of an answer is limited. A request stops being read after 1000 errors,
+or sooner when objects nested hundreds of levels deep keep throwing in their
+constructors. An object, a list or a map more than 500 levels down is not read,
+and has the rule `depth`. A path over 256 characters keeps only its end, and the
+message for an unknown enum value lists the first 20 names.
+
+| Constraint | Checks | Accepts |
+| --- | --- | --- |
+| `@NotBlank()` | `String` | At least one character that is not white space. |
+| `@Size(min: 1, max: 80)` | `String`, `Iterable`, `Map` | A length within the limits. Either one can be left out. |
+| `@Min(18)`, `@Max(99.5)` | `num` | The limit itself and anything above or below it. |
+| `@Email()` | `String` | What a browser accepts in `<input type="email">`, up to 254 characters, 64 of them before the `@`. |
+| `@Matches(r'[a-z]{2}')` | `String` | A value the regular expression matches as a whole. It runs in Unicode mode, so `\p{L}` is any letter and an emoji is one character. |
+
+**Where they go.** On a field, on the constructor parameter that sets it, or on
+a `@PathParam`, `@Param`, `@Header` or `@CookieParam` parameter. Inherited
+fields, the getters of an implemented interface and primary constructors count
+too, and classes nested in a body are checked without any extra annotation. A
+constraint skips `null`: whether a field may be missing is what its type says,
+so `int? age` with `@Min(18)` is optional, and at least 18 when given. A
+default value has to meet the constraints as well, so
+`@NotBlank() this.name = ''` still asks for a name.
+
+Ratel calls the unnamed constructor, so that is the one whose parameters may
+have constraints, along with any constructor it runs through `this._(...)` or
+`super(...)`. Where a `fromJson` of yours builds the object, private and named
+constructors count as well, except named factories. A constraint on any other
+constructor would never be checked, so it is a build error.
+
+A value with an error inside is never built, so your own constraints on it wait
+until the inside is right. `@Size` does not: it counts the items the request
+sent, and reports the list or map next to its bad items. For a `Set` only `min`
+is checked then, because the items may turn out to be equal.
+
+**Your own message.** Every constraint takes one:
+`@Min(18, message: 'must be an adult')`.
+
+**Your own constraint.** Extend `Constraint` with the type it checks and a
+`const` constructor, and use it like the others:
+
+```dart
+final class Slug extends Constraint<String> {
+  const Slug({super.message});
+
+  static final _pattern = RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$');
+
+  @override
+  String get rule => 'slug';
+
+  @override
+  String get defaultMessage => 'must be lowercase words joined by dashes';
+
+  @override
+  bool isValid(String value) => _pattern.hasMatch(value);
+}
+```
+
+The type argument is checked when the app is built: `@Slug()` on an `int`, like
+`@Email()` on an `int`, `@Size(min: 5, max: 2)` or an invalid regular
+expression, is a `file:line` error before the server starts.
+`Constraint<Object>` accepts any type. Ratel copies the annotation into the code
+it generates, so the class, its constructor and the objects passed to it have
+to be public.
+
+**Rules that need more than the value.** Throw a `ValidationException`, and the
+answer looks the same:
+
+```dart
+if (await users.exists(user.email)) {
+  throw const ValidationException([
+    FieldError(field: 'email', rule: 'unique', message: 'is already taken'),
+  ]);
+}
+```
+
+**Your own `fromJson`.** The object is built first, then the constraints on its
+public fields and getters are checked, and the errors name the Dart field. So
+are those of the objects it holds, whether they have a `fromJson` or not: Ratel
+follows its fields, its abstract getters and the getters named after a
+constructor parameter, through lists, sets and maps, which covers
+`json_serializable` and `freezed`. A class that is itself a list or a map is
+checked along with its items. Ratel goes by the declared types, so a constraint
+that only a subclass declares is not checked. A `late` field that nothing set
+counts as `null`, and a getter that throws has nothing to follow.
+
+**Refused values.** When a constructor, a `fromJson` or a getter with a
+constraint throws a `TypeError`, a `FormatException` or an `ArgumentError`, the
+answer is a `400` as well. A nested class gets `must be a valid Address`, and a
+getter the same with its own type. The body itself gets a `detail`, next to the
+`errors` found elsewhere in the request.
+
 ## Errors
 
+Every error Ratel answers is an
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem, sent as
+`application/problem+json`:
+
+```json
+{"type":"about:blank","title":"Not Found","status":404}
+```
+
+| Member | Present |
+| --- | --- |
+| `type`, `title`, `status` | Always. `title` is the reason phrase of the status. |
+| `detail` | When the exception carries a message of its own. |
+| `errors` | On invalid input (see [Validation](#validation)). |
+| `correlationId` | On an unexpected `500`. |
+
 Throwing an `HttpStatusException` — `BadRequestException`, `NotFoundException`,
-`ForbiddenException` and the rest — answers with that status and message. Any
-other error is logged with a correlation id and answered with a generic `500`,
-so internal detail never reaches the client. By default the same id is printed
-with the error and its stack trace on the server's stderr (see
+`ForbiddenException` and the rest — answers with that status, and
+`throw const NotFoundException('No such order')` puts the message in `detail`.
+Any other error is logged with a correlation id and answered with a generic
+`500`, so internal detail never reaches the client. By default the same id is
+printed with the error and its stack trace on the server's stderr (see
 [Logging](#logging)).
 
 `onError` maps those unexpected errors onto a response of your own, which is
 where a domain exception becomes an HTTP status. The error is still logged
-first, and a hook that throws falls back to the generic `500`.
+first, and a hook that throws falls back to the generic `500`. Ratel sends the
+response as it is, so it takes any format, this one included:
 
 ```dart
 final server = RatelServer(
   port: 8080,
   onError: (error, stackTrace, ctx) => error is PaymentDeclined
-      ? Response(statusCode: 402, data: {'error': error.reason})
-      : Response(statusCode: 500, data: {'error': 'Internal Server Error'}),
+      ? Response(
+          statusCode: 402,
+          contentType: 'application/problem+json',
+          headers: const {},
+          data: {
+            'title': 'Payment Required',
+            'status': 402,
+            'detail': error.reason,
+          },
+        )
+      : Response(statusCode: 500),
 );
 ```
 

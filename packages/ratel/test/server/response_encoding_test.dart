@@ -39,7 +39,7 @@ void main() {
 
     expect(status, HttpStatus.internalServerError);
     final payload = jsonDecode(body) as Map<String, dynamic>;
-    expect(payload['error'], 'Internal Server Error');
+    expect(payload['title'], 'Internal Server Error');
     final correlationId = payload['correlationId'] as String;
     expect(
       records.where(
@@ -63,7 +63,7 @@ void main() {
 
     expect(status, HttpStatus.internalServerError);
     final payload = jsonDecode(body) as Map<String, dynamic>;
-    expect(payload['error'], 'Internal Server Error');
+    expect(payload['title'], 'Internal Server Error');
     final correlationId = payload['correlationId'] as String;
     final logged = records.where(
       (record) =>

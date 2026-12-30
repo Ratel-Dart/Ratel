@@ -60,7 +60,12 @@ void main() {
   void expectRejected((int, String) response, String message) {
     final (status, body) = response;
     expect(status, HttpStatus.badRequest);
-    expect(jsonDecode(body), {'error': message});
+    expect(jsonDecode(body), {
+      'type': 'about:blank',
+      'title': 'Bad Request',
+      'status': HttpStatus.badRequest,
+      'detail': message,
+    });
     expect(
       records.where((record) => record.level >= Level.SEVERE),
       isEmpty,

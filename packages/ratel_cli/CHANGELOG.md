@@ -14,6 +14,25 @@
   `ratel_entity_unsupported_type` suggests `@ManyToOne()` or `@OneToMany()` for
   a field that holds an entity or a `List` of one, when the `ratel_orm` of the
   project has them.
+- Constraints from `ratel` (`@NotBlank`, `@Size`, `@Min`, `@Max`, `@Email`,
+  `@Matches` and any subclass of `Constraint<T>`) are read from the fields of a
+  body class, from the constructor parameters that set them, primary, inherited
+  and super ones included, from the getters of implemented interfaces, and from
+  route parameters. A class with its own `fromJson` may carry them on private
+  and named constructors too. The generated code repeats each one as a `const`
+  expression.
+- Generated decoders read every field before they call the constructor, so one
+  400 lists all missing fields, wrong types and violated constraints, with paths
+  such as `items[2].name`. A class with its own `fromJson` is checked after it
+  is built, together with every object its fields hold.
+- New diagnostics for constraints: `ratel_constraint_unsupported_type`,
+  `ratel_constraint_invalid_argument`, `ratel_constraint_not_copyable` and
+  `ratel_constraint_misplaced`.
+- A default value that is a `const` object, such as `this.span = const Span(1)`,
+  is copied into the generated code instead of being reported, as long as its
+  class and constructor are public.
+- The hint that `@Json` was removed shows up again with the latest
+  `package:analyzer`, which reports the unknown annotation under another code.
 - The generated entity toRow now writes a List<int> column as a Uint8List, so it
   is stored as bytes on every driver. Before, the Postgres driver bound it as an
   integer array, which failed or stored the wrong value on a bytea column.
@@ -57,10 +76,10 @@
   unnamed constructor, matching `this.x`, `super.x`, declaring and plain
   parameters to fields, copy default values into the generated code, assign
   the mutable fields the constructor leaves out, and read every value through
-  `JsonValues`, so a bad body answers 400 naming the field. Fields declared by
-  a primary constructor are now included. A class that declares `toJson()` or
-  a `fromJson` constructor is converted through them, and a `late` field
-  without an initializer is always assigned.
+  `JsonFields` and `JsonValues`, so a bad body answers 400 naming the field.
+  Fields declared by a primary constructor are now included. A class that
+  declares `toJson()` or a `fromJson` constructor is converted through them, and
+  a `late` field without an initializer is always assigned.
 - New diagnostics name the path from the route to the problem, such as
   `ItemsController.create -> Item.tags -> Tag.meta`: `ratel_body_not_class`,
   `ratel_dto_not_constructible`, `ratel_dto_abstract` and

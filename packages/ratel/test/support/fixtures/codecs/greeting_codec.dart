@@ -11,6 +11,6 @@ abstract final class GreetingCodec {
   static Map<String, Object?> _encode(Greeting value) =>
       {'message': value.message};
 
-  static Greeting _decode(Map<String, Object?> json) =>
-      Greeting(message: json['message'] as String? ?? '');
+  static Greeting _decode(JsonFields fields) =>
+      Greeting(message: fields.json['message'] as String? ?? '');
 }

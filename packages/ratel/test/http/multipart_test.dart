@@ -114,7 +114,7 @@ void main() {
     final body = jsonDecode(await utf8.decodeStream(res));
 
     expect(res.statusCode, 413);
-    expect(body['error'], 'Multipart body exceeds the limit of 512 bytes');
+    expect(body['detail'], 'Multipart body exceeds the limit of 512 bytes');
   });
 
   test('keeps serving the same connection after a multipart 413', () async {
@@ -138,7 +138,7 @@ void main() {
     final body = jsonDecode(await utf8.decodeStream(res));
 
     expect(res.statusCode, 400);
-    expect(body['error'], 'Malformed multipart body');
+    expect(body['detail'], 'Malformed multipart body');
   });
 
   test('keeps serving the same connection after a garbled body', () async {

@@ -253,9 +253,18 @@ void main() {
     });
 
     test('explains the removed @Json annotation', () {
-      final legacy = result.diagnostics
-          .singleWhere((diagnostic) => diagnostic.path.endsWith('legacy.dart'));
-      expect(legacy.message, contains('@Json was removed'));
+      final legacy = [
+        for (final diagnostic in result.diagnostics)
+          if (diagnostic.path.endsWith('legacy.dart')) diagnostic,
+      ];
+      expect(
+        legacy.map((diagnostic) => diagnostic.line),
+        unorderedEquals([3, 5]),
+      );
+      expect(
+        legacy.map((diagnostic) => diagnostic.message),
+        everyElement(contains('@Json was removed')),
+      );
     });
   });
 

@@ -431,6 +431,7 @@ import 'package:newspaper/entities/comment.dart';
 import 'package:newspaper/entities/post.dart';
 import 'package:newspaper/entities/user.dart';
 import 'package:ratel/ratel.dart' hide Post;
+import 'package:ratel/runtime.dart';
 
 import '../.dart_tool/ratel/build/ratel_app_manifest.dart';
 
@@ -451,11 +452,14 @@ void main() {
   stdout.writeln(jsonEncode({
     'plain': encode(plain),
     'loaded': encode([loaded]),
-    'decoded': encode(codecs.forType(Post)!.decode!(const {
-      'title': 'New',
-      'authorId': 7,
-      'author': {'name': 'Ada'},
-    })),
+    'decoded': encode(codecs.forType(Post)!.decode!(JsonFields(
+      const {
+        'title': 'New',
+        'authorId': 7,
+        'author': {'name': 'Ada'},
+      },
+      FieldReport(),
+    ))),
   }));
 }
 ''',

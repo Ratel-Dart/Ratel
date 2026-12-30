@@ -20,7 +20,7 @@ final class JsonExpressionEmitter {
   final Map<String, String> _decoders;
   int _next = 0;
 
-  static const _r = ImportAllocator.runtimePrefix;
+  static const _values = '${ImportAllocator.runtimePrefix}.JsonValues';
 
   static const _readers = {
     JsonKind.integer: 'integer',
@@ -31,17 +31,7 @@ final class JsonExpressionEmitter {
     JsonKind.dateTime: 'dateTime',
     JsonKind.uri: 'uri',
     JsonKind.bigInt: 'bigInt',
-    JsonKind.opaque: 'present',
-  };
-
-  static const _blankable = {
-    JsonKind.integer,
-    JsonKind.real,
-    JsonKind.number,
-    JsonKind.boolean,
-    JsonKind.dateTime,
-    JsonKind.bigInt,
-    JsonKind.enumeration,
+    JsonKind.opaque: 'any',
   };
 
   String encode(DartType type, String source) {
@@ -52,24 +42,30 @@ final class JsonExpressionEmitter {
         '${_encodeValue(type, value)} }';
   }
 
-  String decode(DartType type, String source, String field) {
-    if (!JsonTypes.isNullable(type)) return _decodeValue(type, source, field);
-    if (JsonTypes.kind(type) == JsonKind.opaque) return source;
-    return decodeOr(type, source, field, 'null');
+  String reader(DartType type) {
+    final kind = JsonTypes.kind(type);
+    final scalar = _readers[kind];
+    if (scalar != null) return '$_values.$scalar';
+    switch (kind) {
+      case JsonKind.enumeration:
+        return '$_values.enumeration(${_types.nonNullable(type)}.values)';
+      case JsonKind.dto:
+        return '$_values.object(${_codec(_decoders, type)})';
+      case JsonKind.list:
+      case JsonKind.iterable:
+        return _collection('list', JsonTypes.elementOf(type));
+      case JsonKind.set:
+        return _collection('set', JsonTypes.elementOf(type));
+      case JsonKind.map:
+        return _collection('map', JsonTypes.valueOf(type));
+      default:
+        throw StateError('No JSON decoding for ${type.getDisplayString()}.');
+    }
   }
 
-  String decodeOr(
-    DartType type,
-    String source,
-    String field,
-    String fallback,
-  ) {
-    final given = _blankable.contains(JsonTypes.kind(type))
-        ? '$_r.JsonValues.nonBlank($source)'
-        : source;
-    final value = _fresh('v');
-    return 'switch ($given) { null => $fallback, final $value => '
-        '${_decodeValue(type, value, field)} }';
+  String _collection(String method, DartType element) {
+    final suffix = JsonTypes.isNullable(element) ? 'OfNullable' : '';
+    return '$_values.$method$suffix(${reader(element)})';
   }
 
   String _encodeValue(DartType type, String source) {
@@ -108,46 +104,6 @@ final class JsonExpressionEmitter {
         throw StateError('No JSON encoding for ${type.getDisplayString()}.');
     }
   }
-
-  String _decodeValue(DartType type, String source, String field) {
-    final kind = JsonTypes.kind(type);
-    final reader = _readers[kind];
-    if (reader != null) return '$_r.JsonValues.$reader($source, $field)';
-    switch (kind) {
-      case JsonKind.enumeration:
-        return '$_r.JsonValues.enumeration($source, '
-            '${_types.nonNullable(type)}.values, $field)';
-      case JsonKind.dto:
-        return '${_codec(_decoders, type)}'
-            '($_r.JsonValues.object($source, $field))';
-      case JsonKind.list:
-      case JsonKind.set:
-      case JsonKind.iterable:
-        final list = '$_r.JsonValues.list($source, $field)';
-        final elementType = JsonTypes.elementOf(type);
-        if (_isLoose(elementType)) {
-          return kind == JsonKind.set ? '$list.toSet()' : list;
-        }
-        final element = _fresh('e');
-        final item = decode(elementType, element, field);
-        return kind == JsonKind.set
-            ? '{for (final $element in $list) $item}'
-            : '[for (final $element in $list) $item]';
-      case JsonKind.map:
-        final object = '$_r.JsonValues.object($source, $field)';
-        final valueType = JsonTypes.valueOf(type);
-        if (_isLoose(valueType)) return object;
-        final key = _fresh('k');
-        final value = _fresh('v');
-        return '{for (final MapEntry(key: $key, value: $value) in '
-            '$object.entries) $key: ${decode(valueType, value, field)}}';
-      default:
-        throw StateError('No JSON decoding for ${type.getDisplayString()}.');
-    }
-  }
-
-  bool _isLoose(DartType type) =>
-      JsonTypes.kind(type) == JsonKind.opaque && JsonTypes.isNullable(type);
 
   String _codec(Map<String, String> names, DartType type) {
     final key = JsonTypes.key(JsonTypes.nonNullable(type as InterfaceType));
