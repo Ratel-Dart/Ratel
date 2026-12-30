@@ -1,67 +1,63 @@
 import '../runtime/ratel_manifest.dart';
 import 'bindings.dart';
-import 'injected_type.dart';
+import 'dependency_check.dart';
 import 'injection_container.dart';
+import 'injection_scope.dart';
 import 'injector.dart';
 import 'provider_index.dart';
 import 'registration.dart';
 
 final class ServerInjection {
-  ServerInjection(this._manifest) : providers = ProviderIndex.of(_manifest);
+  ServerInjection._(
+    this._manifest,
+    Injector injector, {
+    List<Registration> bound = const [],
+  }) : scope = InjectionScope(
+          injector,
+          InjectionContainer.of(injector),
+          providers: ProviderIndex.of(_manifest),
+          bound: bound,
+        ) {
+    scope.container.attach(scope);
+  }
+
+  factory ServerInjection.of(RatelManifest manifest, [Bindings? bindings]) {
+    final injection = ServerInjection._(manifest, Injector());
+    try {
+      if (bindings != null) injection.scope.bind(bindings);
+    } catch (_) {
+      injection.release();
+      rethrow;
+    }
+    return injection;
+  }
 
   final RatelManifest _manifest;
-  final ProviderIndex providers;
-  List<Registration> _bound = const [];
-  Injector? _injector;
-  bool _isAttached = false;
-  bool _isServing = false;
+  final InjectionScope scope;
 
-  bool get isServing => _isServing;
-
-  void bind(Bindings? bindings) {
-    final container = _attached();
-    if (bindings != null) container.bind(this, bindings);
+  ServerInjection started() {
+    final injector = Injector();
+    final isAttached =
+        identical(scope.container, InjectionContainer.of(injector));
+    if (!isAttached) release();
+    final run = isAttached
+        ? this
+        : ServerInjection._(
+            _manifest,
+            injector,
+            bound: scope.bound.map(Registration.again).toList(),
+          );
+    run.scope.isServing = true;
+    return run;
   }
 
-  void start() {
-    _attached();
-    _isServing = true;
-  }
-
-  void verify() => _container.verify(
-        this,
+  void verify() => DependencyCheck.verify(
+        scope,
         _manifest.controllers.map((controller) => controller.type),
       );
 
-  Object controller(InjectedType<Object?> type) =>
-      _container.controller(type, this);
-
   void release() {
-    _isServing = false;
-    _detach();
-  }
-
-  InjectionContainer get _container => (_injector ?? Injector()).container;
-
-  InjectionContainer _attached() {
-    final ambient = Injector();
-    if (!_isAttached || !identical(ambient, _injector)) {
-      _detach();
-      ambient.container
-          .attach(this, _bound.map((registration) => registration.renewed()));
-      _injector = ambient;
-      _isAttached = true;
-    }
-    return ambient.container;
-  }
-
-  void _detach() {
-    final injector = _injector;
-    if (!_isAttached || injector == null) return;
-    final used = injector.container;
-    _bound = used.boundBy(this);
-    injector.container = used.without(this)..injector = injector;
-    _injector = Injector.over(used);
-    _isAttached = false;
+    scope.isServing = false;
+    InjectionContainer.of(scope.injector).detach(scope);
   }
 }

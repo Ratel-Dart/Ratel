@@ -3,6 +3,8 @@ import '../runtime/ratel_manifest.dart';
 import 'injected_type.dart';
 
 final class ProviderIndex {
+  const ProviderIndex.empty() : _providers = const {};
+
   ProviderIndex._(RatelManifest manifest)
       : _providers = {
           for (final provider in manifest.instanceProviders)

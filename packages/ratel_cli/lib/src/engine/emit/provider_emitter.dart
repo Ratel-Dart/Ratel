@@ -92,7 +92,7 @@ final class ProviderEmitter {
   }
 
   String _type(ScannedDependency dependency) {
-    final type = dependency.type;
+    final type = dependency.element.type;
     final isMarked =
         dependency.isNullable && type is! DynamicType && type is! VoidType;
     return '${_types.nonNullable(type)}${isMarked ? '?' : ''}';

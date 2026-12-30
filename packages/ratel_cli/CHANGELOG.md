@@ -10,6 +10,8 @@
   command: `dart.library.*`, and `dart.vm.product`, which is true only for
   `ratel build`. A conditional import on `dart.library.io`, and a default value
   that reads one of them, now generate the code that the compiler sees.
+- New diagnostic `ratel_import_condition` for an import or export condition on a
+  `dart.vm.*` variable, which Dart never applies.
 - New diagnostic `ratel_dependency_cycle` for classes whose required constructor
   parameters need each other, with the loop, unless the project registers one of
   them with `Injector().put`.

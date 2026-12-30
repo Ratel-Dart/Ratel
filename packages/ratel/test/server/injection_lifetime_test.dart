@@ -149,12 +149,47 @@ void main() {
   });
 
   test('instances live until the last server that shares them stops', () async {
-    final first = await serve(storage('A'));
-    final second = await serve(storage('B'));
+    Injector().put<Storage>(() => MemoryStorage('shared'));
+    final first = await serve();
+    final second = await serve();
     final id = await get(first, '/notes/service');
+    expect(await get(second, '/notes/service'), id);
     await first.stop();
 
     expect(await get(second, '/notes/service'), id);
+  });
+
+  test('a factory shared by servers runs once for each different dependency',
+      () async {
+    var built = 0;
+    Injector().put(() {
+      built++;
+      return NoteService(Injector().get());
+    });
+    final first = await serve(storage('A'));
+    final second = await serve(storage('B'));
+
+    expect(await get(first, '/notes/source'), 'A');
+    expect(await get(second, '/notes/source'), 'B');
+    expect(await get(first, '/archive/service'), isNotEmpty);
+    expect(built, 2);
+  });
+
+  test('a factory that asked contains keeps its instance', () async {
+    final injector = Injector()
+      ..put<Storage>(() => DiskStorage('unused'))
+      ..put(FakeNoteRepository.new)
+      ..put(() {
+        Injector().contains<Storage>();
+        return NoteService(Injector().get<FakeNoteRepository>());
+      });
+    final before = injector.get<NoteService>();
+
+    for (var run = 0; run < 3; run++) {
+      final server = await serve();
+      await server.stop();
+      expect(injector.get<NoteService>(), same(before), reason: 'run $run');
+    }
   });
 
   test('a fake registered over the bindings replaces a dependency', () async {
@@ -192,13 +227,16 @@ void main() {
       expect(Injector().get<Storage>(), same(kept));
     });
 
-    test('and an older server gets its own back', () async {
+    test('and never replace those of another server', () async {
       final older = await serve(storage('A'));
-      final newer = await serve(storage('B'));
-      expect(await get(older, '/notes/source'), 'B');
+      final id = await get(older, '/notes/service');
+      final newer = await serve(DiskBindings('B'));
+      expect(await get(older, '/notes/service'), id);
+      expect(await get(newer, '/notes/source'), 'B');
 
       await newer.stop();
 
+      expect(await get(older, '/notes/service'), id);
       expect(await get(older, '/notes/source'), 'A');
     });
 

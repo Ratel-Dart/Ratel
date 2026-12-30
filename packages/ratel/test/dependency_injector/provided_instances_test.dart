@@ -16,9 +16,11 @@ void main() {
   late Injector injector;
 
   setUp(() {
-    injector = Injector.scoped()
-      ..container.attach(ServerInjection(NotesManifest.value), const [])
-      ..put(() => MemoryStorage('memory'));
+    final previous = Injector.ambient;
+    injector = Injector.ambient = Injector.scoped();
+    addTearDown(() => Injector.ambient = previous);
+    ServerInjection.of(NotesManifest.value);
+    injector.put(() => MemoryStorage('memory'));
   });
 
   test('get builds a class of the project once', () {

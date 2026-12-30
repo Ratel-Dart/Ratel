@@ -11,6 +11,7 @@ import 'analysis/dependency_cycles.dart';
 import 'analysis/dto_collector.dart';
 import 'analysis/entity_scanner.dart';
 import 'analysis/entry_signature_reader.dart';
+import 'analysis/import_conditions.dart';
 import 'analysis/include_checks.dart';
 import 'analysis/injector_uses.dart';
 import 'analysis/provider_scanner.dart';
@@ -80,7 +81,7 @@ final class GenerationRun {
         : const DtoScan();
     final roots = [
       for (final controller in controllers) controller.element.thisType,
-      if (controllers.isNotEmpty)
+      if (runtimes.framework)
         ...InjectorUses.scan([
           for (final library in resolved)
             for (final unit in library.units) unit.unit,
@@ -220,6 +221,7 @@ final class GenerationRun {
       final result = await analyzer.session.getResolvedLibrary(path);
       if (result is! ResolvedLibraryResult) continue;
       for (final unit in result.units) {
+        errors.addAll(ImportConditions.check(unit));
         for (final diagnostic in unit.diagnostics) {
           if (diagnostic.severity != Severity.error) continue;
           final location = unit.lineInfo.getLocation(diagnostic.offset);

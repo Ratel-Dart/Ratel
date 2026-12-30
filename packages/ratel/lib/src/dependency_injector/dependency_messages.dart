@@ -1,6 +1,6 @@
 import '../runtime/dependency_definition.dart';
+import '../runtime/instance_provider.dart';
 import 'injected_type.dart';
-import 'registration.dart';
 
 abstract final class DependencyMessages {
   static final Set<InjectedType<Object?>> _values = {
@@ -19,13 +19,18 @@ abstract final class DependencyMessages {
       'is for, because it never returns a value. Name the type: '
       'Injector().put<MyType>(() => ...).';
 
+  static const _unseen = 'Without a registration, Ratel builds a class of your '
+      'project only when a constructor it calls, or an Injector().get call in '
+      'lib/ or next to the entrypoint, names that class.';
+
   static bool isValue(InjectedType<Object?> type) => _values.contains(type);
 
   static String missing(
     List<List<InjectedType<Object?>>> paths,
     InjectedType<Object?> type,
-    String? obstacle,
-  ) {
+    String? obstacle, {
+    bool isAskedByHand = false,
+  }) {
     final chain = paths.firstOrNull ?? const [];
     final owner = chain.lastOrNull;
     final others = {for (final path in paths) path.last}..remove(owner);
@@ -38,32 +43,33 @@ abstract final class DependencyMessages {
       else
         'Register it in Bindings.dependencies() with ${_put(type)}.',
       if (others.isNotEmpty) 'Also needed by ${others.join(', ')}.',
+      if (isAskedByHand && obstacle == null) _unseen,
     ].join(' ');
   }
 
   static String? refusal(
     List<InjectedType<Object?>> path,
     DependencyDefinition<Object?> dependency,
-    List<Registration> registered,
+    List<InstanceProvider<Object?>> found,
   ) {
     final type = dependency.type;
-    if (registered.length > 1) {
-      final candidates = registered.map((other) => other.type).join(', ');
+    if (found.length > 1) {
+      final candidates = found.map((other) => other.type).join(', ');
       return '${_unregistered(path, type)}, and several registered types fit '
           'it: $candidates. Choose one in Bindings.dependencies() with '
           '${_put(type)}.';
     }
-    final isRefused = registered.isNotEmpty &&
-        registered.single.type.isNullable &&
+    final isRefused = found.isNotEmpty &&
+        found.single.type.isNullable &&
         !type.isNullable &&
         dependency.defaultValue == null;
-    return isRefused ? mayBeNull(path, type, registered.single) : null;
+    return isRefused ? mayBeNull(path, type, found.single) : null;
   }
 
   static String mayBeNull(
     List<InjectedType<Object?>> path,
     InjectedType<Object?> type,
-    Registration registered,
+    InstanceProvider<Object?> registered,
   ) =>
       '${_needs(path, type)} registered with a factory that may return null, '
       'because its type is ${registered.type}?. Register one that never does '

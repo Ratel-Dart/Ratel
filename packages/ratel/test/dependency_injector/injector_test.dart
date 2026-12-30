@@ -36,7 +36,17 @@ void main() {
     });
 
     test('throws when the requested type is not registered', () {
-      expect(() => Injector().get<DateTime>(), throwsA(isA<Exception>()));
+      expect(
+        Injector.scoped().get<FakeService>,
+        fails<Exception>(
+          'Exception: FakeService is not registered. Register it in '
+          'Bindings.dependencies() with '
+          'Injector().put<FakeService>(() => ...). Without a registration, '
+          'Ratel builds a class of your project only when a constructor it '
+          'calls, or an Injector().get call in lib/ or next to the entrypoint, '
+          'names that class.',
+        ),
+      );
     });
   });
 
@@ -210,6 +220,35 @@ void main() {
           contains('Storage -> NoteRepository -> Storage is a loop'),
         ),
       );
+    });
+
+    test('can ask whether a type that needs them is registered', () {
+      injector.put<Storage>(
+        () => MemoryStorage('${injector.contains<NoteRepository>()}'),
+      );
+      final repository = injector.get<NoteRepository>();
+      expect(repository.source, 'true');
+
+      injector.put<FakeService>(FakeService.new);
+
+      expect(injector.get<NoteRepository>(), same(repository));
+    });
+
+    test('can go on without a type that needs them', () {
+      injector.put<Storage>(() {
+        try {
+          return MemoryStorage(injector.get<NoteRepository>().source);
+        } on StateError {
+          return MemoryStorage('alone');
+        }
+      });
+      final storage = injector.get<Storage>();
+      expect(storage.name, 'alone');
+
+      injector.put<FakeService>(FakeService.new);
+
+      expect(injector.get<Storage>(), same(storage));
+      expect(injector.get<NoteRepository>().source, 'alone');
     });
 
     test('name the chain when something is missing, and can be retried', () {

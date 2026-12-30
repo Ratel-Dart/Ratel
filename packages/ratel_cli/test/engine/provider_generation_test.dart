@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:path/path.dart' as p;
+import 'package:ratel_cli/src/engine/diagnostics/diagnostic_codes.dart';
 import 'package:ratel_cli/src/engine/emit/manifest_emitter.dart';
 import 'package:ratel_cli/src/engine/generation_result.dart';
 import 'package:test/test.dart';
 
 import '../support/generated_code.dart';
 import '../support/scratch_project.dart';
+import '../support/scratch_requests.dart';
 import '../support/scratch_services.dart';
 import '../support/scratch_shapes.dart';
 
@@ -82,6 +84,8 @@ void main() {
         'Client',
         'Split',
         'Mailer',
+        'Visit',
+        'Formats',
         'AuditLog',
       ],
     );
@@ -100,6 +104,31 @@ void main() {
       'log': 'audit',
       'buffer': 'null',
       'hidden': 'null',
+      'session': true,
+      'converted': 3,
+      'names': ['json'],
+      'limits': {'a': 1},
+      'kinds': ['x'],
     });
+  });
+
+  test('builds what the code asks the injector for without a controller',
+      () async {
+    final project =
+        await ScratchProject.create('requests', ScratchRequests.app);
+    addTearDown(project.dispose);
+    final result =
+        await project.generate(write: true, entrypoint: 'bin/server.dart');
+    expect(
+      result.diagnostics.map((diagnostic) => diagnostic.code),
+      [DiagnosticCodes.noControllers],
+    );
+
+    final probe = await project.run('tool/probe.dart');
+    expect(probe.exitCode, 0, reason: '${probe.stdout}${probe.stderr}');
+    expect(
+      LineSplitter.split('${probe.stdout}'),
+      ['called clock', 'named clock', 'inferred clock'],
+    );
   });
 }

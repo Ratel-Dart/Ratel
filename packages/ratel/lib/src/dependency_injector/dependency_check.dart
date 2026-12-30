@@ -1,41 +1,41 @@
 import '../runtime/instance_provider.dart';
 import 'dependency_messages.dart';
 import 'injected_type.dart';
-import 'injection_container.dart';
+import 'injection_scope.dart';
 
 final class DependencyCheck {
-  DependencyCheck._(this._container);
+  DependencyCheck._(this._scope);
 
-  final InjectionContainer _container;
+  final InjectionScope _scope;
   final Set<InjectedType<Object?>> _checked = {};
   final Map<(InjectedType<Object?> type, InjectedType<Object?>? valueOwner),
       List<List<InjectedType<Object?>>>> _missing = {};
   final List<String> _problems = [];
 
   static void verify(
-    InjectionContainer container,
+    InjectionScope scope,
     Iterable<InjectedType<Object?>> controllers,
   ) {
-    final check = DependencyCheck._(container);
+    final check = DependencyCheck._(scope);
     controllers.forEach(check._controller);
     final problems = [
       for (final MapEntry(key: (type, _), value: paths)
           in check._missing.entries)
-        DependencyMessages.missing(paths, type, container.obstacleOf(type)),
+        DependencyMessages.missing(paths, type, scope.obstacleOf(type)),
       ...check._problems,
     ];
     if (problems.isNotEmpty) throw StateError(problems.join('\n'));
   }
 
   void _controller(InjectedType<Object?> type) {
-    final registered = _container.registeredAs(type);
+    final registered = _scope.registeredAs(type);
     if (registered != null) {
       if (registered.type.isNullable) {
         _problems.add(DependencyMessages.mayBeNull(const [], type, registered));
       }
       return;
     }
-    final provider = _container.available(type);
+    final provider = _scope.available(type);
     if (provider == null) {
       _missing.putIfAbsent((type, null), () => []);
     } else if (_checked.add(type)) {
@@ -44,25 +44,22 @@ final class DependencyCheck {
   }
 
   void _follow(
-    InstanceProvider<Object> provider,
+    InstanceProvider<Object?> provider,
     List<InjectedType<Object?>> path,
   ) {
     for (final dependency in provider.dependencies) {
       final type = dependency.type;
-      final (registered, next) =
-          _container.find(dependency, owner: provider.type);
-      final refusal = DependencyMessages.refusal(path, dependency, registered);
+      final found = _scope.find(dependency, owner: provider.type);
+      final refusal = DependencyMessages.refusal(path, dependency, found);
       if (refusal != null) {
         _problems.add(refusal);
-      } else if (next == null) {
-        final isMissing = registered.isEmpty &&
-            dependency.defaultValue == null &&
-            !type.isNullable;
+      } else if (found.isEmpty) {
+        final isMissing = dependency.defaultValue == null && !type.isNullable;
         if (isMissing) _paths(type, path.last).add(path);
-      } else if (path.contains(next.type)) {
-        _problems.add(DependencyMessages.loop([...path, next.type]));
-      } else if (_checked.add(next.type)) {
-        _follow(next, [...path, next.type]);
+      } else if (path.contains(found.single.type)) {
+        _problems.add(DependencyMessages.loop([...path, found.single.type]));
+      } else if (_checked.add(found.single.type)) {
+        _follow(found.single, [...path, found.single.type]);
       }
     }
   }

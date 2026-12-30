@@ -1,267 +1,94 @@
-import '../runtime/dependency_definition.dart';
-import '../runtime/instance_provider.dart';
-import '../runtime/ratel_runtime.dart';
-import 'bindings.dart';
-import 'dependency_check.dart';
-import 'dependency_lookup.dart';
-import 'dependency_messages.dart';
+import 'built_instance.dart';
 import 'injected_type.dart';
+import 'injection_scope.dart';
 import 'injector.dart';
-import 'provider_index.dart';
 import 'registration.dart';
 import 'registration_table.dart';
-import 'server_injection.dart';
 
 final class InjectionContainer {
-  InjectionContainer() : this._(const [], [], {});
+  InjectionContainer._(this._injector);
 
-  InjectionContainer._(
-    Iterable<Registration> registrations,
-    this._servers,
-    this._provided,
-  ) : _registered = RegistrationTable(registrations);
+  factory InjectionContainer.of(Injector injector) =>
+      _known[injector] ??= InjectionContainer._(injector);
 
-  static Injector? _building;
+  static final Expando<InjectionContainer> _known = Expando();
 
-  static Injector? get building => _building;
+  final Injector _injector;
+  List<Registration> _registrations = const [];
+  final List<InjectionScope> _servers = [];
 
-  late Injector injector;
+  late final InjectionScope shared = InjectionScope(_injector, this);
 
-  final RegistrationTable _registered;
-  final List<ServerInjection> _servers;
-  final Map<InstanceProvider<Object>, Registration> _provided;
-  final List<Registration> _path = [];
-  ServerInjection? _serving;
-  ServerInjection? _binding;
-
-  void put(InjectedType<Object?> type, Object? Function() create) {
-    if (type == InjectedType<Null>()) {
-      throw ArgumentError(DependencyMessages.untyped);
+  void put(
+    InjectedType<Object?> type,
+    Object? Function() create, {
+    InjectionScope? server,
+  }) {
+    final registrations = [
+      for (final other in server?.bound ?? _registrations)
+        if (other.type != type) other,
+      Registration(type, create),
+    ];
+    if (server == null) {
+      _registrations = registrations;
+    } else {
+      server.bound = registrations;
     }
-    _registered.add(Registration(type, create, owner: _binding));
-    _dropStale();
+    _refresh(_built);
   }
 
   void clear() {
-    _registered.clear();
-    _provided.clear();
+    _registrations = const [];
+    for (final server in _servers) {
+      server.bound = const [];
+    }
+    _refresh(const {});
   }
 
-  void attach(ServerInjection server, Iterable<Registration> registrations) {
+  void attach(InjectionScope server) {
     _servers.add(server);
-    _registered.addAll(registrations);
-    _dropStale();
+    _refresh(_built);
   }
 
-  void bind(ServerInjection server, Bindings bindings) {
-    _binding = server;
-    try {
-      bindings.dependencies();
-    } finally {
-      _binding = null;
-    }
-  }
-
-  List<Registration> boundBy(ServerInjection server) => [
-        for (final registration in _registered.all)
-          if (registration.owner == server) registration,
-      ];
-
-  InjectionContainer without(ServerInjection server) {
-    final others = [
-      for (final other in _servers)
-        if (other != server) other,
-    ];
-    return InjectionContainer._(
-      [
-        for (final registration in _registered.all)
-          if (registration.owner != server) registration,
-      ],
-      others,
-      {if (others.any((other) => other.isServing)) ..._provided},
-    ).._dropStale(keepsUnbuilt: false);
-  }
-
-  bool contains(DependencyDefinition<Object?> dependency) {
-    final (registered, answer) = _lookUp(dependency);
-    return answer != null &&
-        DependencyMessages.refusal(const [], dependency, registered) == null;
-  }
-
-  Object? resolve(
-    DependencyDefinition<Object?> dependency, {
-    InjectedType<Object?>? owner,
-  }) {
-    final (registered, answer) = _lookUp(dependency, owner: owner);
-    final refusal = DependencyMessages.refusal(_types, dependency, registered);
-    if (refusal != null) throw StateError(refusal);
-    if (answer != null) {
-      final instance = _instanceOf(answer);
-      if (instance != null || dependency.type.isNullable) return instance;
-    }
-    if (dependency.defaultValue != null || dependency.type.isNullable) {
-      return dependency.defaultValue;
-    }
-    throw Exception(DependencyMessages.missing(
-      [if (_path.isNotEmpty) _types],
-      dependency.type,
-      obstacleOf(dependency.type),
-    ));
-  }
-
-  Object controller(InjectedType<Object?> type, ServerInjection server) {
-    final registered = _registered[type];
-    final known = registered ?? _provided[server.providers[type]];
-    if (known?.instance case final instance?) return instance;
-    return _serve(server, () {
-      final provider = registered == null ? available(type) : null;
-      final registration =
-          provider == null ? registered : _providedBy(provider);
-      if (registration == null) {
-        throw StateError(
-          DependencyMessages.missing(const [], type, obstacleOf(type)),
-        );
-      }
-      return _instanceOf(registration) ??
-          (throw StateError(
-            DependencyMessages.mayBeNull(const [], type, registration),
-          ));
+  void detach(InjectionScope server) {
+    final built = _built;
+    if (!_servers.remove(server)) return;
+    final isShared = _servers.any((other) => other.isServing);
+    _refresh({
+      for (final instance in built)
+        if (isShared || instance.provider is Registration) instance,
     });
+    server.container = InjectionContainer._(_injector)
+      .._registrations = _registrations
+      .._servers.add(server);
   }
 
-  void verify(
-    ServerInjection server,
-    Iterable<InjectedType<Object?>> controllers,
-  ) =>
-      _serve(server, () => DependencyCheck.verify(this, controllers));
-
-  Registration? registeredAs(InjectedType<Object?> type) => _registered[type];
-
-  (List<Registration>, InstanceProvider<Object>?) find(
-    DependencyDefinition<Object?> dependency, {
-    InjectedType<Object?>? owner,
-  }) {
-    final registered = _registered.fitting(dependency.type);
-    if (registered.isNotEmpty || dependency.defaultValue != null) {
-      return (registered, null);
+  void share(BuiltInstance instance) {
+    for (final scope in _scopes) {
+      scope.offer(instance);
     }
-    final provider = available(dependency.type);
-    final isLoop = provider != null &&
-        owner != null &&
-        dependency.type.isNullable &&
-        _leadsTo(owner, provider);
-    return (registered, isLoop ? null : provider);
   }
 
-  InstanceProvider<Object>? available(InjectedType<Object?> type) => _providers
-      .map((providers) => providers[type])
-      .nonNulls
-      .where((provider) => provider.obstacle == null)
-      .firstOrNull;
+  List<InjectionScope> get _scopes => [shared, ..._servers];
 
-  String? obstacleOf(InjectedType<Object?> type) => _providers
-      .map((providers) => providers[type]?.obstacle)
-      .nonNulls
-      .firstOrNull;
+  Set<BuiltInstance> get _built =>
+      {for (final scope in _scopes) ...scope.instances};
 
-  Iterable<ProviderIndex> get _providers => [
-        if (_serving case final server?) server.providers,
-        for (final server in _servers.reversed) server.providers,
-        if (RatelRuntime.installed case final manifest?)
-          ProviderIndex.of(manifest),
-      ];
-
-  List<InjectedType<Object?>> get _types =>
-      [for (final step in _path) step.type];
-
-  bool _leadsTo(InjectedType<Object?> owner, InstanceProvider<Object> start) {
-    final seen = <InjectedType<Object?>>{};
-    final pending = [start];
-    while (pending.isNotEmpty) {
-      final provider = pending.removeLast();
-      if (provider.type == owner) return true;
-      if (!seen.add(provider.type)) continue;
-      pending.addAll([
-        for (final dependency in provider.dependencies)
-          if (find(dependency) case (_, final next?)) next,
-      ]);
-    }
-    return false;
-  }
-
-  (List<Registration>, Registration?) _lookUp(
-    DependencyDefinition<Object?> dependency, {
-    InjectedType<Object?>? owner,
-  }) {
-    final (registered, provider) = find(dependency, owner: owner);
-    final answer = provider == null
-        ? (registered.length == 1 ? registered.single : null)
-        : _providedBy(provider);
-    _path.lastOrNull?.lookups
-        .add(DependencyLookup(dependency, answer, owner: owner));
-    return (registered, answer);
-  }
-
-  Registration _providedBy(InstanceProvider<Object> provider) =>
-      _provided[provider] ??= Registration(
-        provider.type,
-        () => provider.build([
-          for (final dependency in provider.dependencies)
-            resolve(dependency, owner: provider.type),
-        ]),
-      );
-
-  Object? _instanceOf(Registration registration) {
-    if (registration.isBuilt) return registration.instance;
-    if (_path.contains(registration)) {
-      throw StateError(
-        DependencyMessages.loop([..._types, registration.type]),
+  void _refresh(Set<BuiltInstance> built) {
+    final bound = [for (final server in _servers) server.bound];
+    final providers = [
+      for (final server in _servers.reversed) server.providers,
+    ];
+    for (final scope in _scopes) {
+      scope.refresh(
+        RegistrationTable(
+          shared: _registrations,
+          bound: bound,
+          server: scope == shared ? null : scope.bound,
+        ),
+        providers,
+        built,
       );
     }
-    final outer = _building;
-    _building = injector;
-    _path.add(registration);
-    try {
-      return registration.build();
-    } finally {
-      _path.removeLast();
-      _building = outer;
-    }
   }
-
-  T _serve<T>(ServerInjection server, T Function() action) {
-    final outer = _serving;
-    _serving = server;
-    try {
-      return action();
-    } finally {
-      _serving = outer;
-    }
-  }
-
-  void _dropStale({bool keepsUnbuilt = true}) {
-    final known = <Registration, bool>{};
-    final stale = {
-      for (final registration in [..._registered.all, ..._provided.values])
-        if (registration.isBuilt
-            ? !_isCurrent(registration, known)
-            : !keepsUnbuilt)
-          registration,
-    };
-    _provided.removeWhere((_, registration) => stale.contains(registration));
-    _registered.renew(stale);
-  }
-
-  bool _isCurrent(Registration registration, Map<Registration, bool> known) =>
-      known[registration] ??= registration.lookups.every((lookup) {
-        final answer = lookup.answer;
-        final registered = _registered.fitting(lookup.dependency.type);
-        if (registered.isEmpty && answer == null) {
-          return find(lookup.dependency, owner: lookup.owner).$2 == null;
-        }
-        final isStillThere = registered.isEmpty
-            ? _provided.containsValue(answer)
-            : registered.length == 1 && identical(registered.single, answer);
-        return isStillThere && _isCurrent(answer!, known);
-      });
 }

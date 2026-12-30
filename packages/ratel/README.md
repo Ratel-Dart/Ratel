@@ -836,18 +836,27 @@ What Ratel builds never outlives what it was built from:
 - What `Bindings` registers belongs to its server. It ends when the server stops
   or fails to start, and comes back when that server starts again. What you
   register with `Injector().put` anywhere else stays.
+- Every start builds anew. `onStartup`, the requests and `onShutdown` of one run
+  get the same instances, so `onShutdown` closes what `onStartup` opened, also
+  after a start that failed.
 - Registering a type again discards every instance that used the old one.
 - Everything Ratel built is discarded when the last server using it stops.
-  Requests that are still running then finish with the instances they had.
+  Requests that are still running then finish with the instances of their run,
+  also when they call `Injector().get`.
 - A factory you registered keeps its instance, unless it used something that was
   discarded.
 
-A server builds from the injector that is ambient when it starts, and
-`Injector()` inside a constructor or a factory is the injector that is building.
-Everywhere else, in a request handler for example, `Injector()` is the ambient
-one. Two servers that run at the same time with different registrations need an
-injector each, and their handlers should use what the constructor received
-instead of calling `Injector()`.
+A server builds from the injector that is ambient when it starts. `Injector()` is
+that injector in everything the server runs: constructors, factories, handlers,
+middlewares, `onStartup` and `onShutdown`. Everywhere else it is the ambient one.
+
+Servers that run at the same time can share an injector. Each one uses what its
+own `Bindings` registered and what was registered outside any `Bindings`, and
+turns to the `Bindings` of another server only for a type it has no registration
+for. Code outside the servers sees the last registration of a type. Two servers
+with the same `Bindings` class therefore get an instance each, and each has to
+open its own. To share one, create it before the servers and pass it to both, as
+in `AppBindings(driver)`.
 
 ## Database
 

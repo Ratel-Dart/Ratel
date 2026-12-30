@@ -2,58 +2,54 @@ import 'injected_type.dart';
 import 'registration.dart';
 
 final class RegistrationTable {
-  RegistrationTable(Iterable<Registration> registrations) {
-    addAll(registrations);
-  }
+  RegistrationTable({
+    this.shared = const [],
+    this.bound = const [],
+    this.server,
+  });
 
-  final List<Registration> _all = [];
-  Map<InjectedType<Object?>, Registration> _current = const {};
+  final List<Registration> shared;
+  final List<List<Registration>> bound;
+  final List<Registration>? server;
 
-  List<Registration> get all => List.of(_all);
+  late final Set<Registration> _all = {
+    ...shared,
+    for (final registrations in bound) ...registrations,
+  };
 
-  Registration? operator [](InjectedType<Object?> type) => _current[type];
+  late final List<Map<InjectedType<Object?>, Registration>> _tiers = [
+    _latest(server == null ? _all : [...shared, ...?server]),
+    if (server != null) _latest(_all),
+  ];
+
+  bool contains(Registration registration) => _all.contains(registration);
+
+  Registration? operator [](InjectedType<Object?> type) =>
+      _tiers.map((tier) => tier[type]).nonNulls.firstOrNull;
 
   List<Registration> fitting(InjectedType<Object?> type) {
-    final exact = _current[type];
-    if (exact != null) return [exact];
-    return [
-      for (final registration in _current.values)
-        if (type.accepts(registration.type)) registration,
-    ];
+    for (final tier in _tiers) {
+      final exact = tier[type];
+      if (exact != null) return [exact];
+      final subtypes = [
+        for (final registration in tier.values)
+          if (type.accepts(registration.type)) registration,
+      ];
+      if (subtypes.isNotEmpty) return subtypes;
+    }
+    return const [];
   }
 
-  void add(Registration registration) {
-    _all.removeWhere(
-      (other) =>
-          other.type == registration.type && other.owner == registration.owner,
-    );
-    addAll([registration]);
-  }
-
-  void addAll(Iterable<Registration> registrations) {
-    _all
-      ..addAll(registrations)
-      ..sort((a, b) => a.order.compareTo(b.order));
-    _index();
-  }
-
-  void renew(Set<Registration> registrations) {
-    for (final (index, registration) in _all.indexed) {
-      if (registrations.contains(registration)) {
-        _all[index] = registration.renewed();
+  static Map<InjectedType<Object?>, Registration> _latest(
+    Iterable<Registration> registrations,
+  ) {
+    final latest = <InjectedType<Object?>, Registration>{};
+    for (final registration in registrations) {
+      final known = latest[registration.type];
+      if (known == null || known.order <= registration.order) {
+        latest[registration.type] = registration;
       }
     }
-    _index();
-  }
-
-  void clear() {
-    _all.clear();
-    _index();
-  }
-
-  void _index() {
-    _current = {
-      for (final registration in _all) registration.type: registration,
-    };
+    return latest;
   }
 }

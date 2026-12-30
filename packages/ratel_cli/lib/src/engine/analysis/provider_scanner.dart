@@ -71,10 +71,10 @@ final class ProviderScanner {
 
   static String? _unnameable(List<FormalParameterElement> parameters) {
     for (final parameter in parameters) {
-      final type = _normalized(parameter.type);
       final dependency = _dependency(parameter);
       if (dependency == null || !dependency.isRequired) continue;
-      if (NameableTypes.canName(type)) continue;
+      if (dependency.isInjected) continue;
+      final type = dependency.type;
       final display = type.getDisplayString();
       return type is InterfaceType && type.element.isPrivate
           ? 'its constructor takes $display, which is private'
@@ -102,7 +102,7 @@ final class ProviderScanner {
 
   static ScannedDependency? _dependency(FormalParameterElement parameter) {
     final type = _normalized(parameter.type);
-    final canName = NameableTypes.canName(type);
+    final canName = NameableTypes.canName(parameter.type);
     final value = ConstructionPlanner.defaultOf(parameter);
     final isNullable =
         parameter.library?.typeSystem.isNullable(parameter.type) ??

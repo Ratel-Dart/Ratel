@@ -1,7 +1,7 @@
 import '../dependency_injector/injected_type.dart';
 import 'dependency_definition.dart';
 
-abstract interface class InstanceProvider<T extends Object> {
+abstract interface class InstanceProvider<T> {
   InjectedType<T> get type;
 
   String? get obstacle;

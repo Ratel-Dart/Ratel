@@ -87,6 +87,34 @@ class SmtpMailer implements Mailer {
 
 enum Unused { value }
 
+typedef Session = _Session;
+
+typedef Convert = T Function<T>(T value);
+
+class _Session {}
+
+class Visit {
+  Visit(this.session, this.convert);
+
+  final Session? session;
+  final Convert? convert;
+}
+
+class Formats {
+  const Formats({
+    this.names = const [
+      'json',
+      if (bool.fromEnvironment('dart.library.js_interop')) 'js',
+    ],
+    this.limits = const {'a': 1, if (identical(0, 0.0)) 'web': 2},
+    this.kinds = const {'x', if (identical(0, 0.0)) 'web'},
+  });
+
+  final List<String> names;
+  final Map<String, int> limits;
+  final Set<String> kinds;
+}
+
 abstract class Hidden {}
 ''',
     'lib/shapes_controller.dart': '''
@@ -105,7 +133,9 @@ class ShapesController {
     this.parcel,
     this.client,
     this.split,
-    this.mailer, {
+    this.mailer,
+    this.visit,
+    this.formats, {
     this.buffer,
     this.status,
     this.unused = Unused.value,
@@ -117,6 +147,8 @@ class ShapesController {
   final Client client;
   final Split split;
   final Mailer mailer;
+  final Visit visit;
+  final Formats formats;
   final BytesBuilder? buffer;
   final HttpStatus? status;
   final Unused unused;
@@ -138,6 +170,8 @@ class ShapesBindings extends Bindings {
       ..put<String Function(Uri)>(() => (url) => url.path)
       ..put(() => ['a', 'b'])
       ..put(() => {'c'})
+      ..put<Session>(() => Session())
+      ..put<Convert>(() => <T>(value) => value)
       ..put<Mailer>(() => SmtpMailer(Injector().get()));
   }
 }
@@ -171,6 +205,11 @@ void main() {
     'log': shapes.mailer.log,
     'buffer': '\${shapes.buffer}',
     'hidden': '\${shapes.hidden}',
+    'session': shapes.visit.session != null,
+    'converted': shapes.visit.convert?.call(3),
+    'names': shapes.formats.names,
+    'limits': shapes.formats.limits,
+    'kinds': [...shapes.formats.kinds],
   }));
 }
 ''',

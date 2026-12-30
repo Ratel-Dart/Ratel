@@ -1,3 +1,5 @@
+import '../dependency_injector/injection_scope.dart';
+import '../dependency_injector/server_injection.dart';
 import '../routing/parameter_location.dart';
 import '../routing/route.dart';
 import '../routing/route_parameter.dart';
@@ -9,6 +11,11 @@ final class RouteBinder {
   RouteBinder(this.registry);
 
   final RatelRegistry registry;
+
+  late final InjectionScope _standalone =
+      ServerInjection.of(registry.manifest).scope;
+
+  InjectionScope get _injection => InjectionScope.current ?? _standalone;
 
   void bind<C extends Object>(ControllerDefinition<C> definition) {
     final type = definition.type;
@@ -31,7 +38,7 @@ final class RouteBinder {
             registry.codecs,
           );
           return await route.invoke(
-            ctx.injection.controller(type) as C,
+            _injection.controller(type) as C,
             arguments,
           );
         },
@@ -48,7 +55,7 @@ final class RouteBinder {
             ctx,
           );
           await socket.invoke(
-            ctx.injection.controller(type) as C,
+            _injection.controller(type) as C,
             arguments,
           );
         },

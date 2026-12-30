@@ -1,26 +1,21 @@
 import '../runtime/dependency_definition.dart';
 import 'injected_type.dart';
-import 'injection_container.dart';
+import 'injection_scope.dart';
 
 class Injector {
   static Injector ambient = Injector.scoped();
 
-  Injector.scoped() : this.over(InjectionContainer());
+  Injector.scoped();
 
-  Injector.over(this.container) {
-    container.injector = this;
-  }
+  factory Injector() => InjectionScope.current?.injector ?? ambient;
 
-  factory Injector() => InjectionContainer.building ?? ambient;
+  void put<T>(T Function() factory) => _scope.put(InjectedType<T>(), factory);
 
-  InjectionContainer container;
+  bool contains<T>() => _scope.contains(DependencyDefinition<T>());
 
-  void put<T>(T Function() factory) =>
-      container.put(InjectedType<T>(), factory);
+  T get<T>() => _scope.resolve(DependencyDefinition<T>()) as T;
 
-  bool contains<T>() => container.contains(DependencyDefinition<T>());
+  void clear() => _scope.clear();
 
-  T get<T>() => container.resolve(DependencyDefinition<T>()) as T;
-
-  void clear() => container.clear();
+  InjectionScope get _scope => InjectionScope.of(this);
 }

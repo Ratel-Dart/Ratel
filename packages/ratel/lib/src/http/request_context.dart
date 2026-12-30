@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import '../dependency_injector/server_injection.dart';
 import '../routing/route.dart';
 import '../server/ratel_registry.dart';
 import 'request_limits.dart';
@@ -11,8 +10,6 @@ class RequestContext {
   final RatelRegistry registry;
 
   final RequestLimits limits;
-
-  final ServerInjection injection;
 
   Route? route;
 
@@ -27,8 +24,7 @@ class RequestContext {
     this.pathParams = const {},
     required this.registry,
     this.limits = const RequestLimits(),
-    ServerInjection? injection,
-  }) : injection = injection ?? ServerInjection(registry.manifest);
+  });
 
   String get path => request.uri.path;
 

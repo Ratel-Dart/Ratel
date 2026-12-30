@@ -1,36 +1,29 @@
-import 'dependency_lookup.dart';
+import '../runtime/dependency_definition.dart';
+import '../runtime/instance_provider.dart';
 import 'injected_type.dart';
 
-final class Registration {
-  Registration(this.type, this._create, {this.owner}) : order = _created++;
+final class Registration implements InstanceProvider<Object?> {
+  Registration(this.type, this._create) : order = _created++;
 
-  Registration._renewing(Registration other)
+  Registration.again(Registration other)
       : type = other.type,
-        owner = other.owner,
         order = other.order,
         _create = other._create;
 
   static int _created = 0;
 
+  @override
   final InjectedType<Object?> type;
-  final Object? owner;
+
   final int order;
   final Object? Function() _create;
-  final List<DependencyLookup> lookups = [];
 
-  Object? _instance;
-  bool _isBuilt = false;
+  @override
+  String? get obstacle => null;
 
-  bool get isBuilt => _isBuilt;
+  @override
+  List<DependencyDefinition<Object?>> get dependencies => const [];
 
-  Object? get instance => _instance;
-
-  Object? build() {
-    lookups.clear();
-    _instance = _create();
-    _isBuilt = true;
-    return _instance;
-  }
-
-  Registration renewed() => Registration._renewing(this);
+  @override
+  Object? build(List<Object?> arguments) => _create();
 }

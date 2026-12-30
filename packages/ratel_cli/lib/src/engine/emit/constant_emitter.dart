@@ -20,6 +20,7 @@ abstract final class ConstantEmitter {
     String Function(DartType type) name, {
     required bool isConst,
   }) {
+    if (!value.hasKnownValue) return null;
     if (value.isNull) return 'null';
     final type = value.type;
     if (type is! InterfaceType || !NameableTypes.canName(type)) return null;

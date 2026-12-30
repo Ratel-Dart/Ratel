@@ -36,18 +36,30 @@ final class InjectorUses extends RecursiveAstVisitor<void> {
     if (method is! MethodElement || !_isInjector(method.enclosingElement)) {
       return;
     }
-    final parent = node.parent;
-    final types = parent is MethodInvocation && parent.methodName == node
-        ? parent.typeArgumentTypes
-        : null;
+    final types = _typeArguments(node);
     if (method.name == 'put') {
-      registered.addAll(types ?? [method.library.typeProvider.neverType]);
+      registered.addAll(
+        types.isEmpty ? [method.library.typeProvider.neverType] : types,
+      );
     } else if (method.name == 'get') {
       requested.addAll([
-        for (final type in types ?? const <DartType>[])
+        for (final type in types)
           if (type is InterfaceType) JsonTypes.nonNullable(type),
       ]);
     }
+  }
+
+  static List<DartType> _typeArguments(SimpleIdentifier node) {
+    final parent = node.parent;
+    final holder = parent is PropertyAccess || parent is PrefixedIdentifier
+        ? parent?.parent
+        : parent;
+    final types = holder is MethodInvocation && holder.methodName == node
+        ? holder.typeArgumentTypes
+        : holder is FunctionReference
+            ? holder.typeArgumentTypes
+            : node.tearOffTypeArgumentTypes;
+    return types ?? const [];
   }
 
   static bool _isInjector(Element? owner) =>

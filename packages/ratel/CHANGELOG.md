@@ -238,7 +238,15 @@ All notable changes to this project are documented here. This project follows
     server using them stops, so a server started later in the same isolate
     builds its own.
   - A running server keeps the injector that was ambient when it started, and
-    `Injector()` inside a factory is the injector that runs it.
+    `Injector()` is that injector in its factories, handlers, middlewares,
+    `onStartup` and `onShutdown`.
+  - Each run of a server keeps its instances to the end. A request that is still
+    running after `stop()` gets them from `Injector().get` too, and
+    `onShutdown` gets the ones `onStartup` opened, also when the start failed.
+  - Servers that share an injector each use their own `Bindings` first, and those
+    of another server only for a type they have no registration for.
+  - `startServer()` on a server that is already running throws a `StateError`
+    and leaves it running.
   - `startServer` checks the whole graph and reports everything missing in one
     `StateError`, with the chain from the controller and the fix. Factories
     that need each other fail with their chain instead of a stack overflow.
