@@ -85,7 +85,10 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('ratel test wires the routes where plain dart test cannot', () async {
-    final wired = await cli.run(['test'], workingDirectory: app.path);
+    final wired = await cli.run(
+      ['test', '--', '--reporter=expanded'],
+      workingDirectory: app.path,
+    );
     expect(wired.exitCode, 0, reason: '${wired.stdout}${wired.stderr}');
     expect('${wired.stdout}', contains('+3'));
     final wrapper = File(p.join(app.path, '.dart_tool', 'ratel', 'test',
