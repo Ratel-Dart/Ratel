@@ -124,6 +124,13 @@ abstract final class ControllerScanner {
       final socket = RatelAnnotations.first(method, 'Socket');
       if (socket != null) {
         final protection = _protection(method, classProtected);
+        final parameters = ParameterScanner.socket(method);
+        RouteParameterChecks.checkConstraints(
+          element,
+          '${element.name}.${method.name}',
+          parameters,
+          diagnostics,
+        );
         sockets.add(ScannedSocket(
           methodName: method.name ?? '',
           path: RoutePath.join(
@@ -132,7 +139,7 @@ abstract final class ControllerScanner {
           ),
           isProtected: protection != null,
           roles: ConstantValues.strings(protection, 'roles'),
-          parameters: ParameterScanner.socket(method),
+          parameters: parameters,
         ));
       }
     }

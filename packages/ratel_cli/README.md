@@ -25,7 +25,9 @@ parameter types and the return types of its routes, through `Future`,
 `Response<T>` and collections, to the classes that travel as JSON, and on
 through their fields. It checks all of them and writes a route manifest, with
 a typed JSON codec for each of those classes, plus an entry that installs it
-into `.dart_tool/ratel/`. That entry is what actually runs, so the app's own
+into `.dart_tool/ratel/`. Constraints such as `@NotBlank()` or one of the app's
+own are copied into the codecs and routes as `const` expressions, so validation
+needs no reflection either. That entry is what actually runs, so the app's own
 code never imports anything generated, and no build_runner, annotation or
 extra dependency is needed. `ratel test` runs each test file through a wrapper
 that installs the same manifest first, keeping the file's own tags and
@@ -168,7 +170,7 @@ recognises their annotations and classes by package and name.
 | Code | Meaning |
 | --- | --- |
 | `ratel_missing_controller` | A route annotation sits on a class without `@Controller`. |
-| `ratel_private_class` | A controller, a class that travels as JSON, or an entity is private. |
+| `ratel_private_class` | A controller, a class that travels as JSON, a class with constraints inside a `fromJson` body, or an entity is private. |
 | `ratel_abstract_controller` | A `@Controller` class is abstract. |
 | `ratel_generic_controller` | A `@Controller` class has type parameters. |
 | `ratel_private_route_method` | A route method is private. |
@@ -179,6 +181,10 @@ recognises their annotations and classes by package and name.
 | `ratel_dto_not_constructible` | A class decoded from JSON has no public unnamed constructor that sets its fields, or an optional parameter has no usable default. |
 | `ratel_dto_abstract` | An abstract or sealed class without its own `toJson()` or `fromJson` travels as JSON. |
 | `ratel_dto_unsupported_type` | A field has a type with no JSON form, such as a record, a function, a stream, or a generic class nested in itself with growing type arguments. |
+| `ratel_constraint_unsupported_type` | A constraint sits on a type it cannot check, such as `@Email` on an `int` or `@Min` on a `String`. The type argument of `Constraint<T>` says what a constraint of your own checks. |
+| `ratel_constraint_invalid_argument` | No value can meet a constraint: `@Size(min: 5, max: 2)`, a negative size, or a `@Matches` pattern that is not a valid regular expression in Unicode mode, which refuses needless escapes such as `\@`. |
+| `ratel_constraint_not_copyable` | Generated code cannot repeat a constraint, because its class or constructor is private, or an argument is a private enum value or something like a function. |
+| `ratel_constraint_misplaced` | Nothing would check a constraint where it sits: on a class, a `@Body()`, context or socket parameter, or a member that is not decoded, such as a computed getter or a private field. |
 | `ratel_entity_abstract` | An `@Entity` class is abstract or sealed. |
 | `ratel_entity_generic` | An `@Entity` class has type parameters. |
 | `ratel_entity_no_id` | An entity has no `@Id()` field. |

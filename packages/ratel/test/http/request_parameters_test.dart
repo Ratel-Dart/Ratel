@@ -1,38 +1,71 @@
 import 'package:ratel/ratel.dart';
+import 'package:ratel/runtime.dart';
 import 'package:ratel/src/http/request_parameters.dart';
 import 'package:test/test.dart';
 
+import '../support/rejections.dart';
+
 void main() {
   group('RequestParameters.coerce', () {
-    test('parses a valid integer', () {
-      expect(RequestParameters.coerce('id', '42', int), 42);
-    });
+    Object? coerce(String? value, Type type) {
+      final report = FieldReport();
+      final argument = RequestParameters.coerce(value, type, report.field('x'));
+      report.verify();
+      return argument;
+    }
 
-    test('rejects a non-integer with BadRequestException', () {
-      expect(
-        () => RequestParameters.coerce('id', 'abc', int),
-        throwsA(isA<BadRequestException>()),
-      );
+    test('parses a valid integer', () {
+      expect(coerce('42', int), 42);
     });
 
     test('parses a valid double', () {
-      expect(RequestParameters.coerce('x', '3.5', double), 3.5);
+      expect(coerce('3.5', double), 3.5);
     });
 
-    test('rejects a non-number double with BadRequestException', () {
+    test('parses a num and keeps an int an int', () {
+      expect(coerce('3', num), allOf(isA<int>(), 3));
+      expect(coerce('3.5', num), 3.5);
+    });
+
+    test('names the parameter that does not fit its type', () {
       expect(
-        () => RequestParameters.coerce('x', 'abc', double),
-        throwsA(isA<BadRequestException>()),
+        () => coerce('abc', int),
+        Rejections.only('type', 'must be an integer', field: 'x'),
       );
+      for (final type in [double, num]) {
+        for (final value in ['abc', 'NaN', 'Infinity']) {
+          expect(
+            () => coerce(value, type),
+            Rejections.only('type', 'must be a number', field: 'x'),
+            reason: '$type $value',
+          );
+        }
+      }
+      for (final value in ['banana', '1', 'yes']) {
+        expect(
+          () => coerce(value, bool),
+          Rejections.only('type', 'must be a boolean', field: 'x'),
+          reason: value,
+        );
+      }
     });
 
     test('parses bool true/false case-insensitively', () {
-      expect(RequestParameters.coerce('f', 'true', bool), isTrue);
-      expect(RequestParameters.coerce('f', 'FALSE', bool), isFalse);
+      expect(coerce('true', bool), isTrue);
+      expect(coerce('FALSE', bool), isFalse);
+      expect(coerce('on', bool), isTrue);
+    });
+
+    test('reads a blank value as a missing one unless it is a string', () {
+      for (final type in [int, double, num, bool]) {
+        expect(coerce('', type), isNull, reason: '$type');
+      }
+      expect(coerce('', String), '');
     });
 
     test('passes strings through unchanged', () {
-      expect(RequestParameters.coerce('q', 'hello', String), 'hello');
+      expect(coerce('hello', String), 'hello');
+      expect(coerce(null, String), isNull);
     });
   });
 

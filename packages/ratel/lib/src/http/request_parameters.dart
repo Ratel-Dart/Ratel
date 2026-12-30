@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import '../exceptions/bad_request_exception.dart';
+import '../serialization/json_values.dart';
+import '../validation/field_report.dart';
 
 abstract final class RequestParameters {
   static String? cookieValue(List<Cookie> cookies, String name) {
@@ -10,6 +12,9 @@ abstract final class RequestParameters {
     return null;
   }
 
+  static String? headerValue(HttpHeaders headers, String name) =>
+      headers[name]?.join(', ');
+
   static String? queryValue(Uri uri, String name) {
     try {
       return uri.queryParameters[name];
@@ -18,25 +23,12 @@ abstract final class RequestParameters {
     }
   }
 
-  static Object? coerce(String name, String? value, Type targetType) {
-    if (value == null) return null;
-    if (targetType == int) {
-      final parsed = int.tryParse(value);
-      if (parsed == null) {
-        throw BadRequestException('Parameter "$name" must be an integer');
-      }
-      return parsed;
-    }
-    if (targetType == double) {
-      final parsed = double.tryParse(value);
-      if (parsed == null) {
-        throw BadRequestException('Parameter "$name" must be a number');
-      }
-      return parsed;
-    }
-    if (targetType == bool) {
-      return value.toLowerCase() == 'true';
-    }
-    return value;
-  }
+  static Object? coerce(String? value, Type targetType, FieldReport report) =>
+      switch (targetType) {
+        const (int) => JsonValues.integer(value, report),
+        const (double) => JsonValues.real(value, report),
+        const (num) => JsonValues.number(value, report),
+        const (bool) => JsonValues.boolean(value, report),
+        _ => value,
+      };
 }

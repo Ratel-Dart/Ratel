@@ -11,8 +11,9 @@ abstract final class SeatCodec {
   static Map<String, Object?> _encode(Seat value) =>
       {'row': value.row, 'label': value.label};
 
-  static Seat _decode(Map<String, Object?> json) => Seat(
-        JsonValues.integer(json['row'], 'row'),
-        JsonValues.string(json['label'], 'label'),
-      );
+  static Seat? _decode(JsonFields fields) {
+    final row = fields.required('row', JsonValues.integer);
+    final label = fields.required('label', JsonValues.string);
+    return fields.hasErrors ? null : Seat(row!, label!);
+  }
 }

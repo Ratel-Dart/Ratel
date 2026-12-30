@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../http/request_context.dart';
+import '../http/request_parameters.dart';
 import '../http/response.dart';
 import 'middleware.dart';
 
@@ -27,7 +28,8 @@ abstract final class CorsMiddleware {
       if (allowCredentials) 'Access-Control-Allow-Credentials': 'true',
     };
     return (ctx, next) async {
-      final origin = ctx.request.headers.value('origin');
+      final origin =
+          RequestParameters.headerValue(ctx.request.headers, 'origin');
       final allowed = wildcard
           ? _anyOrigin
           : (allowedOrigins.contains(origin) ? origin : null);
@@ -45,8 +47,10 @@ abstract final class CorsMiddleware {
   }
 
   static bool _isPreflight(RequestContext ctx, String? origin) {
-    final requested =
-        ctx.request.headers.value(HttpHeaders.accessControlRequestMethodHeader);
+    final requested = RequestParameters.headerValue(
+      ctx.request.headers,
+      HttpHeaders.accessControlRequestMethodHeader,
+    );
     return ctx.method == 'OPTIONS' && origin != null && requested != null;
   }
 

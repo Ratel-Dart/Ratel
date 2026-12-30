@@ -77,20 +77,35 @@ All notable changes to this project are documented here. This project follows
   `RatelRepository`.
 
 ### Added
+- **Declarative validation.** `@NotBlank`, `@Size`, `@Min`, `@Max`, `@Email` and
+  `@Matches` on the fields of a `@Body()` class, on the constructor parameters
+  that set them, or on a `@PathParam`, `@Param`, `@Header` or `@CookieParam`
+  parameter are checked before the route runs, with nothing to register. An app
+  adds its own by extending `Constraint<T>`:
+  ```dart
+  @Get('/')
+  Future<List<User>> list(@Param() @Min(1) @Max(100) int? limit) => ...
+  ```
+  Invalid input answers one `400` that lists every problem of the body and the
+  parameters, each with its path (`address.street`, `items[2].name`,
+  `prices["en-US"]`), rule and message. An app reports its own with
+  `ValidationException`, which carries a list of `FieldError`. Classes nested in
+  a body are checked too, also inside a class with its own `fromJson`.
 - **Typed JSON decoding.** Generated decoders build a class through its public
   unnamed constructor, so immutable DTOs with final fields and a `const`
   constructor work, as do nested classes, `List`, `Set` and `Map<String, T>`
-  fields, enums, `DateTime`, `Uri`, `BigInt` and generic instantiations such
-  as `Page<Item>`. A missing key falls back to the parameter's default value
-  or `null`, and a missing required field or a value of the wrong type answers
-  400 naming the field: `Field "id" is required`,
-  `Field "id" must be an integer`. The decoders read values through
-  `JsonValues`, exported from `package:ratel/runtime.dart`, which also accepts
-  numbers and booleans written as strings, so form-urlencoded and multipart
-  bodies decode into the same DTOs. A blank form value for a number, `bool`,
-  `DateTime`, `BigInt` or enum counts as missing, and a checkbox's `on` reads
-  as `true`. A multipart body binds to a `@Body()` DTO even when the route
-  takes no `MultipartData`.
+  fields, enums, `DateTime`, `Uri`, `BigInt` and generic instantiations such as
+  `Page<Item>`. A missing key falls back to the parameter's default value or
+  `null`, and a missing required field or a value of the wrong type answers 400
+  naming the field. The decoders read fields through `JsonFields` and values
+  through `JsonValues`, exported from `package:ratel/runtime.dart` and just as
+  handy in a codec written by hand: `JsonCodecDefinition.decode` takes the
+  `JsonFields` of the object and returns `null` when they have errors.
+  `JsonValues` also accepts numbers and booleans written as strings, so
+  form-urlencoded and multipart bodies decode into the same DTOs. A blank form
+  value for a number, `bool`, `DateTime`, `BigInt` or enum counts as missing,
+  and a checkbox's `on` reads as `true`. A multipart body binds to a `@Body()`
+  DTO even when the route takes no `MultipartData`.
 - **Typed JSON encoding.** Generated encoders convert nested classes,
   collections, enums (by `name`), `DateTime` (ISO-8601), `Uri` and `BigInt`
   field by field instead of looking each value up at runtime.
@@ -195,6 +210,35 @@ All notable changes to this project are documented here. This project follows
   not drop them.
 
 ### Changed
+- **Errors are RFC 9457 problems** (breaking). Every error Ratel answers itself,
+  a refused socket upgrade included, is now `application/problem+json` with
+  `type`, `title` and `status`, a `detail` when the exception has a message of
+  its own, `errors` for invalid input and `correlationId` on an unexpected 500:
+  ```json
+  {"type":"about:blank","title":"Forbidden","status":403,"detail":"Insufficient role"}
+  ```
+  Before, the body was `{"error": "Insufficient role"}`. A client that read
+  `error` reads `detail`, or `title` when there is no `detail`. Responses an app
+  builds itself, in `onError` too, are sent as before.
+- Bad parameters are reported together, each as an entry of `errors`, instead of
+  one at a time in the message.
+- A body whose class throws a `FormatException` or an `ArgumentError` while it
+  is built, such as an unknown enum name in a `json_serializable` class, answers
+  400 instead of 500, as a `TypeError` already did.
+- A `Response` with any `+json` content type encodes its data as JSON. Before,
+  only `application/json` did, and a map was sent as its Dart text.
+- A `num` route parameter is parsed. Before, the route failed with a 500.
+- Route parameters are read by the same rules as the fields of a form
+  (breaking). A `bool` that is neither `true`, `false` nor `on` answers 400
+  instead of reading as `false`, `NaN` and `Infinity` are not a `double`, `0x10`
+  is not an `int`, `4.0` is, and a blank value of a non-`String` type counts as
+  missing.
+- A request header sent more than once is joined with commas. Before, it
+  answered 500 when a `@Header` parameter, the JWT check or the CORS middleware
+  read it.
+- The 500 for a response that cannot be encoded keeps the cookies and
+  headers of that response, except those about its body, so a browser can read it
+  across origins.
 - A `Set` or any other `Iterable` in a JSON response is encoded as an array,
   and `RatelSerializationException` explains which route signatures make Ratel
   generate an encoder.

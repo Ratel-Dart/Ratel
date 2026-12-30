@@ -60,7 +60,7 @@ void main() {
   test('a hook that throws falls back to the generic 500', () async {
     final result = await boomOn(failing);
     expect(result['status'], HttpStatus.internalServerError);
-    expect(result['error'], 'Internal Server Error');
+    expect(result['title'], 'Internal Server Error');
     expect(result['correlationId'], isNotNull);
   });
 }

@@ -205,25 +205,206 @@ void main() {
       });
     });
 
-    test('answers 400 naming a field of the wrong type', () async {
-      final (status, body) = await post('{"id":"x"}');
+    void expectRejected(
+      (int, Object?) response,
+      List<(String field, String rule, String message)> errors,
+    ) {
+      final (status, body) = response;
       expect(status, 400);
-      expect(body, {'error': 'Field "id" must be an integer'});
-    });
+      expect(body, {
+        'type': 'about:blank',
+        'title': 'Bad Request',
+        'status': 400,
+        'detail': 'Request validation failed',
+        'errors': [
+          for (final (field, rule, message) in errors)
+            {'field': field, 'rule': rule, 'message': message},
+        ],
+      });
+    }
 
-    test('answers 400 naming a missing required field', () async {
-      final (status, body) = await post('{}');
-      expect(status, 400);
-      expect(body, {'error': 'Field "id" is required'});
+    test('answers 400 naming every bad and missing field', () async {
+      expectRejected(await post('{"id":"x"}'), [
+        ('id', 'type', 'must be an integer'),
+        ('name', 'required', 'is required'),
+      ]);
     });
 
     test('answers 400 naming an unknown enum value', () async {
-      final (status, body) =
-          await post('{"id":3,"name":"lamp","status":"lost"}');
-      expect(status, 400);
-      expect(body, {
-        'error': 'Field "status" must be one of draft, published, archived',
-      });
+      expectRejected(await post('{"id":3,"name":"lamp","status":"lost"}'), [
+        ('status', 'type', 'must be one of draft, published, archived'),
+      ]);
+    });
+
+    Future<(int, Object?)> sendMember(
+      Map<String, Object?> member, {
+      String method = 'POST',
+      String path = '/members',
+    }) async {
+      final (status, response) = await send(
+        method,
+        path,
+        headers: {'content-type': 'application/json'},
+        body: utf8.encode(jsonEncode(member)),
+      );
+      return (status, jsonDecode(response));
+    }
+
+    const member = {
+      'name': 'Ada',
+      'email': 'ada@example.com',
+      'handle': 'ada-l_1',
+    };
+
+    test('accepts a body that meets its constraints', () async {
+      final full = {
+        ...member,
+        'age': 36,
+        'address': {'street': 'Rua A', 'city': 'Porto'},
+        'contact': {
+          'phone_number': '+351910000000',
+          'office_streets': ['Rua D'],
+        },
+        'tags': ['a', 'b'],
+        'previous': [
+          {'street': 'Rua B', 'city': 'Lisbon'},
+        ],
+        'offices': {
+          'north': {'street': 'Rua C', 'city': 'Braga'},
+        },
+        'language': 'pt',
+      };
+      final (created, echoed) = await sendMember(full);
+      expect(created, 201);
+      expect(echoed, full);
+      final (status, body) = await sendMember(member);
+      expect(status, 201);
+      expect(body, containsPair('language', 'en'));
+    });
+
+    test('reports every violated constraint of a nested body at once',
+        () async {
+      expectRejected(
+        await sendMember({
+          'name': ' ',
+          'email': 'ada',
+          'handle': 'Ada',
+          'age': 12,
+          'address': {'street': '', 'city': ''},
+          'contact': {
+            'phone_number': '12',
+            'office_streets': ['Rua D', ' '],
+          },
+          'tags': ['a', 'b', 'c'],
+          'previous': [
+            {'street': 'Rua B'},
+            {'street': 3},
+          ],
+          'offices': {
+            'north.1': {'city': 'Braga'},
+          },
+          'language': 'english',
+        }),
+        [
+          ('name', 'notBlank', 'must not be blank'),
+          ('email', 'email', 'must be a valid email address'),
+          (
+            'handle',
+            'slug',
+            'must be lowercase words joined by - or _',
+          ),
+          ('age', 'min', 'must be an adult'),
+          ('address.street', 'notBlank', 'must not be blank'),
+          ('address.city', 'notBlank', 'must not be blank'),
+          ('contact.phoneNumber', 'matches', r'must match \+\d{6,15}'),
+          ('contact.offices[1].street', 'notBlank', 'must not be blank'),
+          ('tags', 'size', 'size must be at most 2'),
+          ('previous[1].street', 'type', 'must be a string'),
+          ('offices["north.1"].street', 'required', 'is required'),
+          ('language', 'matches', 'must match [a-z]{2}'),
+        ],
+      );
+    });
+
+    test('reports the size of a list next to its bad items', () async {
+      expectRejected(
+        await sendMember({
+          ...member,
+          'tags': ['a', 'b', 3],
+        }),
+        [
+          ('tags[2]', 'type', 'must be a string'),
+          ('tags', 'size', 'size must be at most 2'),
+        ],
+      );
+    });
+
+    test('reports bad parameters together with a bad body', () async {
+      expectRejected(
+        await sendMember(
+          {...member, 'name': 'x' * 21},
+          method: 'PUT',
+          path: '/members/0',
+        ),
+        [
+          ('id', 'min', 'must be at least 1'),
+          ('name', 'size', 'size must be at most 20'),
+        ],
+      );
+    });
+
+    test('checks query, header and cookie parameters', () async {
+      final (status, body) = await send(
+        'GET',
+        '/members?limit=101',
+        headers: {'X-Team': 'Red'},
+        cookies: [Cookie('session', 'abc')],
+      );
+      expectRejected((
+        status,
+        jsonDecode(body)
+      ), [
+        ('limit', 'max', 'must be at most 100'),
+        ('X-Team', 'slug', 'must be lowercase words joined by -'),
+        ('session', 'size', 'size must be at least 4'),
+      ]);
+      expect(await send('GET', '/members?limit=100'), (
+        200,
+        '{"limit":100,"active":null,"team":null,"session":null}',
+      ));
+    });
+
+    test('refuses a boolean parameter that is not one', () async {
+      final (status, body) = await send('GET', '/members?active=banana');
+      expectRejected((
+        status,
+        jsonDecode(body)
+      ), [
+        ('active', 'type', 'must be a boolean'),
+      ]);
+    });
+
+    test('answers every error as problem+json', () async {
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      for (final (path, status, title) in [
+        ('/nope', 404, 'Not Found'),
+        ('/items/admin/secret', 401, 'Unauthorized'),
+        ('/members?limit=0', 400, 'Bad Request'),
+      ]) {
+        final request =
+            await client.getUrl(Uri.parse('http://127.0.0.1:$port$path'));
+        final response = await request.close();
+        final body = jsonDecode(await utf8.decodeStream(response)) as Map;
+        expect(response.statusCode, status, reason: path);
+        expect(
+          response.headers.value('content-type'),
+          'application/problem+json; charset=utf-8',
+          reason: path,
+        );
+        expect(body['title'], title, reason: path);
+        expect(body['status'], status, reason: path);
+      }
     });
 
     test('decodes a form body into the same DTO', () async {

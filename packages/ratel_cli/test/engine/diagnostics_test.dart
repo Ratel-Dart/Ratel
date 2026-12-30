@@ -105,6 +105,46 @@ void main() {
     );
   });
 
+  test('reports a constraint on a type it cannot check', () {
+    final email = single(DiagnosticCodes.constraintUnsupportedType);
+    expect(email.isError, isTrue);
+    expect(email.path, endsWith('profile.dart'));
+    expect(email.line, 9);
+    expect(
+      email.message,
+      'ProfileController.save -> Profile.age has type int, but @Email() '
+      'checks only String. Remove the annotation or change the type.',
+    );
+  });
+
+  test('reports a constraint no value can meet', () {
+    final size = single(DiagnosticCodes.constraintInvalidArgument);
+    expect(size.isError, isTrue);
+    expect(size.path, endsWith('profile.dart'));
+    expect(size.line, 11);
+    expect(
+      size.message,
+      startsWith('ProfileController.save -> Profile.bio is marked '
+          '@Size(min: 5, max: 2)'),
+    );
+  });
+
+  test('reports a constraint generated code cannot repeat', () {
+    final private = single(DiagnosticCodes.constraintNotCopyable);
+    expect(private.isError, isTrue);
+    expect(private.path, endsWith('profile.dart'));
+    expect(private.line, 13);
+    expect(private.message, contains('is marked @Capitalized.word'));
+  });
+
+  test('reports a constraint nothing would check', () {
+    final summary = single(DiagnosticCodes.constraintMisplaced);
+    expect(summary.isError, isTrue);
+    expect(summary.path, endsWith('profile.dart'));
+    expect(summary.line, 16);
+    expect(summary.message, contains('Profile.summary is marked @NotBlank()'));
+  });
+
   test('reports a path parameter the route path does not declare', () {
     final unknown = single(DiagnosticCodes.unknownPathParam);
     expect(unknown.isError, isTrue);

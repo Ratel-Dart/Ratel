@@ -44,9 +44,27 @@ void main() {
     expect(emit('i'), 'const <p.int>{2, 3}');
   });
 
-  test('refuses instances of other classes', () {
-    expect(emit('j'), isNull);
-    expect(ConstantEmitter.canEmit(defaults['j']!), isFalse);
-    expect(ConstantEmitter.canEmit(defaults['h']!), isTrue);
+  test('repeats the constructor call of a const object', () {
+    expect(emit('j'), 'const p.Duration(seconds: 1)');
+    expect(emit('m'), 'const p.Amount.of(1.5, tone: p.Tone.loud)');
+    expect(emit('n'), 'const <p.Amount>[p.Amount.of(2)]');
+  });
+
+  test('leaves out the const keyword inside a const expression', () {
+    String? nested(String name) => ConstantEmitter.emit(
+          defaults[name]!,
+          (type) => 'p.$type',
+          isConst: false,
+        );
+    expect(nested('j'), 'p.Duration(seconds: 1)');
+    expect(nested('g'), '<p.Tone>[p.Tone.soft]');
+  });
+
+  test('refuses private classes, constructors and enum values', () {
+    for (final name in ['o', 'p', 'q', 'r', 's']) {
+      expect(emit(name), isNull, reason: name);
+      expect(ConstantEmitter.canEmit(defaults[name]!), isFalse, reason: name);
+    }
+    expect(ConstantEmitter.canEmit(defaults['m']!), isTrue);
   });
 }

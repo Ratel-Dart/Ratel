@@ -5,6 +5,7 @@ import '../model/parameter_source.dart';
 import '../model/scanned_app.dart';
 import '../model/scanned_controller.dart';
 import '../model/scanned_parameter.dart';
+import 'constraint_emitter.dart';
 import 'dart_literal.dart';
 import 'entity_manifest_emitter.dart';
 import 'import_allocator.dart';
@@ -37,8 +38,8 @@ final class ManifestEmitter {
 
   String emit(ScannedApp app) {
     final controllers = [for (final c in app.controllers) _controller(c)];
-    final codecs =
-        JsonCodecEmitter(types: _types, names: _names).emit(app.dtos, _members);
+    final codecs = JsonCodecEmitter(types: _types, names: _names)
+        .emit(app.dtos, app.inspections, _members);
     final body = StringBuffer()
       ..writeln('abstract final class $className {')
       ..writeln(
@@ -142,8 +143,13 @@ final class ManifestEmitter {
           '$indent    location: $_r.ParameterLocation.${parameter.source.name},',
         )
         ..writeln('$indent    type: ${_types.nonNullable(parameter.type)},')
-        ..writeln('$indent    isRequired: ${parameter.isRequired},')
-        ..writeln('$indent  ),');
+        ..writeln('$indent    isRequired: ${parameter.isRequired},');
+      if (parameter.constraints.isNotEmpty) {
+        final constraints =
+            ConstraintEmitter.list(parameter.constraints, _types);
+        buffer.writeln('$indent    constraints: $constraints,');
+      }
+      buffer.writeln('$indent  ),');
     }
     buffer.writeln('$indent],');
     return buffer.toString();

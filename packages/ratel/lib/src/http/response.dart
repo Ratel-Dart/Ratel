@@ -168,9 +168,10 @@ class Response<T> {
     }
   }
 
-  bool get _isJson =>
-      contentType.split(';').first.trim().toLowerCase() ==
-      ContentType.json.mimeType;
+  bool get _isJson {
+    final mimeType = contentType.split(';').first.trim().toLowerCase();
+    return mimeType == ContentType.json.mimeType || mimeType.endsWith('+json');
+  }
 
   bool get _hasBytes => events == null && data is List<int>;
 

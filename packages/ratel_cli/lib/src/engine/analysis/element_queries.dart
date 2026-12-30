@@ -51,12 +51,28 @@ abstract final class ElementQueries {
     return chain.reversed.toList();
   }
 
+  static List<InterfaceType> ancestry(InterfaceType type) {
+    final line = lineage(type);
+    final known = {for (final level in line) level.element};
+    return [
+      for (final candidate in type.allSupertypes)
+        if (!_isSdk(candidate) && !known.contains(candidate.element)) candidate,
+      ...line,
+    ];
+  }
+
   static bool _isSdk(InterfaceType type) =>
       type.element.library.uri.isScheme('dart');
 
-  static List<ScannedField> properties(InterfaceType type) {
+  static List<ScannedField> properties(InterfaceType type) =>
+      _propertiesIn(lineage(type));
+
+  static List<ScannedField> readable(InterfaceType type) =>
+      _propertiesIn(ancestry(type));
+
+  static List<ScannedField> _propertiesIn(List<InterfaceType> levels) {
     final byName = <String, ScannedField>{};
-    for (final level in lineage(type)) {
+    for (final level in levels) {
       for (final field in serializableFields(level.element)) {
         final name = field.name ?? '';
         byName[name] = ScannedField(

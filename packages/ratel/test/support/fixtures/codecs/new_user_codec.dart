@@ -10,7 +10,8 @@ abstract final class NewUserCodec {
 
   static Map<String, Object?> _encode(NewUser value) => {'name': value.name};
 
-  static NewUser _decode(Map<String, Object?> json) {
+  static NewUser _decode(JsonFields fields) {
+    final json = fields.json;
     final instance = NewUser();
     if (json.containsKey('name')) instance.name = json['name'] as String;
     return instance;

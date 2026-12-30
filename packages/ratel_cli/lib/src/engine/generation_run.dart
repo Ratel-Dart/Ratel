@@ -20,6 +20,7 @@ import 'emit/import_uris.dart';
 import 'emit/manifest_emitter.dart';
 import 'generated_file.dart';
 import 'generation_result.dart';
+import 'model/dto_scan.dart';
 import 'model/entry_signature.dart';
 import 'model/generation_mode.dart';
 import 'model/scanned_app.dart';
@@ -68,11 +69,13 @@ final class GenerationRun {
       RepositoryChecks.check(libraries, entities, diagnostics);
       IncludeChecks.check(resolved, entities, diagnostics);
     }
+    final scan = runtimes.framework
+        ? DtoCollector.collect(controllers, diagnostics)
+        : const DtoScan();
     final app = ScannedApp(
       controllers: controllers,
-      dtos: runtimes.framework
-          ? DtoCollector.collect(controllers, diagnostics)
-          : const [],
+      dtos: scan.dtos,
+      inspections: scan.inspections,
       entities: entities,
     );
 

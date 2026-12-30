@@ -4,6 +4,15 @@ import 'package:ratel/ratel.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('a +json content type is encoded as JSON', () {
+    final response = Response(
+      statusCode: 200,
+      contentType: 'application/vnd.api+json',
+      data: {'ok': true},
+    );
+    expect(response.toJson(), '{"ok":true}');
+  });
+
   group('Response.toJson', () {
     test('encodes a Map as JSON', () {
       final r = Response.json(statusCode: 200, data: {'a': 1});

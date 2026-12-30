@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import '../support/fixtures/codecs/seat_codec.dart';
 import '../support/fixtures/codecs/ticket_codec.dart';
 import '../support/fixtures/definitions/boom_controller_definition.dart';
+import '../support/fixtures/definitions/response_body_controller_definition.dart';
 import '../support/fixtures/definitions/secured_api_controller_definition.dart';
 import '../support/fixtures/definitions/strict_input_controller_definition.dart';
 
@@ -95,21 +96,23 @@ void main() {
   test('a 401 from a protected route keeps the middleware headers', () async {
     final (response, body) = await send(plain, 'GET', '/secure');
     expect(response.statusCode, HttpStatus.unauthorized);
-    expect(body['error'], isNotNull);
+    expect(body['detail'], 'Invalid or missing token');
     expectDecorated(response);
   });
 
   test('a 400 from bad input keeps the middleware headers', () async {
     final (response, body) = await send(plain, 'GET', '/search');
     expect(response.statusCode, HttpStatus.badRequest);
-    expect(body['error'], contains('"q"'));
+    expect(body['errors'], [
+      {'field': 'q', 'rule': 'required', 'message': 'is required'},
+    ]);
     expectDecorated(response);
   });
 
   test('a 404 for an unknown route keeps the middleware headers', () async {
     final (response, body) = await send(plain, 'GET', '/nope');
     expect(response.statusCode, HttpStatus.notFound);
-    expect(body['error'], 'Not Found');
+    expect(body['title'], 'Not Found');
     expectDecorated(response);
   });
 
@@ -117,7 +120,7 @@ void main() {
     final (response, body) = await send(plain, 'POST', '/public');
     expect(response.statusCode, HttpStatus.methodNotAllowed);
     expect(response.headers.value('allow'), 'GET');
-    expect(body['error'], 'Method Not Allowed');
+    expect(body['title'], 'Method Not Allowed');
     expectDecorated(response);
   });
 
@@ -127,7 +130,7 @@ void main() {
     final (response, body) = await send(plain, 'GET', '/boom');
 
     expect(response.statusCode, HttpStatus.internalServerError);
-    expect(body['error'], 'Internal Server Error');
+    expect(body['title'], 'Internal Server Error');
     final correlationId = body['correlationId'] as String;
     expectDecorated(response);
     final severe = records.where((record) => record.level == Level.SEVERE);
@@ -137,6 +140,29 @@ void main() {
       allOf(contains(correlationId), contains('GET /boom')),
     );
     expect(severe.single.error, isA<StateError>());
+  });
+
+  test('a 500 for a body that cannot be encoded is decorated', () async {
+    recordLogs();
+    final server = RatelServer(
+      port: 0,
+      middlewares: middlewares(),
+      registry: RatelRegistry.fromManifest(
+        const RatelManifest(
+          controllers: [ResponseBodyControllerDefinition.value],
+        ),
+      ),
+    );
+    await server.startServer();
+    addTearDown(() => server.stop(force: true));
+    final (response, body) = await send(server, 'GET', '/unencodable');
+    expect(response.statusCode, HttpStatus.internalServerError);
+    expect(
+      response.headers.value('content-type'),
+      'application/problem+json; charset=utf-8',
+    );
+    expect(body['correlationId'], isNotEmpty);
+    expectDecorated(response);
   });
 
   test('onError runs once and its response is decorated', () async {

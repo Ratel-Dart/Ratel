@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 
+import '../http/request_parameters.dart';
 import '../logging/ratel_logger.dart';
 
 class JwtValidator {
@@ -21,7 +22,10 @@ class JwtValidator {
   });
 
   Future<Map<String, dynamic>?> validate(HttpRequest request) async {
-    final authHeader = request.headers.value(HttpHeaders.authorizationHeader);
+    final authHeader = RequestParameters.headerValue(
+      request.headers,
+      HttpHeaders.authorizationHeader,
+    );
     if (authHeader == null || !authHeader.startsWith('Bearer ')) {
       return null;
     }

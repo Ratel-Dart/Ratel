@@ -11,7 +11,8 @@ abstract final class ContactFormCodec {
   static Map<String, Object?> _encode(ContactForm value) =>
       {'name': value.name, 'city': value.city};
 
-  static ContactForm _decode(Map<String, Object?> json) {
+  static ContactForm _decode(JsonFields fields) {
+    final json = fields.json;
     final instance = ContactForm();
     if (json.containsKey('name')) instance.name = json['name'] as String;
     if (json.containsKey('city')) instance.city = json['city'] as String;

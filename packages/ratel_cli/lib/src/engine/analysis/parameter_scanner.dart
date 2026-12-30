@@ -4,6 +4,7 @@ import 'package:analyzer/dart/element/nullability_suffix.dart';
 import '../model/parameter_source.dart';
 import '../model/scanned_parameter.dart';
 import 'constant_values.dart';
+import 'constraint_annotations.dart';
 import 'ratel_annotations.dart';
 
 abstract final class ParameterScanner {
@@ -83,5 +84,6 @@ abstract final class ParameterScanner {
         type: parameter.type,
         isRequired: isRequired ??
             parameter.type.nullabilitySuffix != NullabilitySuffix.question,
+        constraints: ConstraintAnnotations.on([parameter]),
       );
 }

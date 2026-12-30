@@ -2,6 +2,7 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import 'parameter_source.dart';
+import 'scanned_constraint.dart';
 
 final class ScannedParameter {
   const ScannedParameter({
@@ -12,6 +13,7 @@ final class ScannedParameter {
     required this.bindingName,
     required this.type,
     required this.isRequired,
+    this.constraints = const [],
   });
 
   final FormalParameterElement element;
@@ -21,4 +23,5 @@ final class ScannedParameter {
   final String bindingName;
   final DartType type;
   final bool isRequired;
+  final List<ScannedConstraint> constraints;
 }
