@@ -1,3 +1,4 @@
+import 'package:ratel_cli/src/cli/ratel_cli_version.dart';
 import 'package:ratel_cli/src/project/project_runtimes.dart';
 import 'package:ratel_cli/src/project/runtime_compatibility.dart';
 import 'package:test/test.dart';
@@ -75,7 +76,8 @@ void main() {
     expect(
       error,
       'This project depends on neither ratel nor ratel_orm. Run: dart pub '
-      'add ratel (HTTP) or dart pub add ratel_orm (database).',
+      'add "ratel:^${RatelCliVersion.current}" (HTTP) or dart pub add '
+      'ratel_orm (database).',
     );
   });
 }

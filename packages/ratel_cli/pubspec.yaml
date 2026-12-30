@@ -4,7 +4,7 @@ description: >-
   applications and ratel_orm projects, generating route and entity mappings.
   Install it once with dart pub global activate ratel_cli.
 version: 2.0.0-dev.8
-repository: https://github.com/Ratel-Dart/Ratel
+repository: https://github.com/Ratel-Dart/Ratel/tree/develop/packages/ratel_cli
 issue_tracker: https://github.com/Ratel-Dart/Ratel/issues
 homepage: https://github.com/Ratel-Dart/Ratel
 topics:
@@ -22,7 +22,7 @@ executables:
 
 dependencies:
   analyzer: ">=14.4.0 <15.0.0"
-  package_config: ^2.1.0
+  package_config: ">=2.1.0 <4.0.0"
   path: ^1.9.0
   watcher: ^1.1.0
   yaml: ^3.1.0

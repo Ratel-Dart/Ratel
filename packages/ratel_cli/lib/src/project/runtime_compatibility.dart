@@ -8,6 +8,7 @@ import 'project_runtimes.dart';
 abstract final class RuntimeCompatibility {
   static const _ratel = 'package:ratel/ratel.dart';
   static const _ratelOrm = 'package:ratel_orm/ratel_orm.dart';
+  static const _addRatel = 'dart pub add "ratel:^${RatelCliVersion.current}"';
 
   static Future<({ProjectRuntimes? runtimes, String? error})> check(
     ProjectAnalyzer analyzer,
@@ -42,8 +43,8 @@ abstract final class RuntimeCompatibility {
     }
     return (
       runtimes: null,
-      error: 'This project depends on neither ratel nor ratel_orm. Run: dart '
-          'pub add ratel (HTTP) or dart pub add ratel_orm (database).',
+      error: 'This project depends on neither ratel nor ratel_orm. Run: '
+          '$_addRatel (HTTP) or dart pub add ratel_orm (database).',
     );
   }
 
@@ -62,7 +63,7 @@ abstract final class RuntimeCompatibility {
           'pubspec.lock>';
     }
     return 'This app resolves a ratel that predates generation by the CLI '
-        '(it has no package:ratel/runtime.dart). Run: dart pub upgrade ratel';
+        '(it has no package:ratel/runtime.dart). Run: $_addRatel';
   }
 
   static Future<String?> _orm(AnalysisSession session) async {

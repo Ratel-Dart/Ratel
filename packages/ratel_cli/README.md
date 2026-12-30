@@ -2,7 +2,8 @@
 
 The `ratel` command for [Ratel](https://github.com/Ratel-Dart/Ratel)
 applications and for projects that store `@Entity` classes with
-[ratel_orm](https://github.com/Ratel-Dart/ratel_orm). Install it once:
+[ratel_orm](https://github.com/Ratel-Dart/ratel_orm). It needs Dart 3.11 or
+newer. Install it once:
 
 ```sh
 dart pub global activate ratel_cli
@@ -91,8 +92,10 @@ with the entity manifest installed. The CLI looks for no controllers there
 and writes no route manifest.
 
 A project with neither package gets:
-`This project depends on neither ratel nor ratel_orm. Run: dart pub add ratel
-(HTTP) or dart pub add ratel_orm (database).`
+`This project depends on neither ratel nor ratel_orm. Run: dart pub add
+"ratel:^2.0.0-dev.8" (HTTP) or dart pub add ratel_orm (database).` The version
+matters while 2.0 is a prerelease: a plain `dart pub add ratel` picks the older
+`1.0.3`.
 
 ## Runtime contracts
 

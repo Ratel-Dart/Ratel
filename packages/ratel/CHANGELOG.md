@@ -3,7 +3,11 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org).
 
-## 2.0.0-dev.8 (unreleased)
+## 2.0.0-dev.8
+
+The first 2.0 prerelease on pub.dev. It also contains everything listed under
+`2.0.0-dev.1` to `2.0.0-dev.7`, which were development cuts and were never
+published.
 
 ### Removed
 - **`@Json` is gone** (breaking). JSON conversion is discovered from the route
@@ -290,7 +294,7 @@ All notable changes to this project are documented here. This project follows
   request before accepting the next, so a single slow handler — or an open
   event stream — blocked every other client.
 
-## 2.0.0-dev.7 (unreleased)
+## 2.0.0-dev.7 (not published)
 
 ### Added
 - **A `ratel` command line tool.** `ratel create` scaffolds an application,
@@ -351,7 +355,7 @@ All notable changes to this project are documented here. This project follows
   (breaking). It was exported but unused, untested, and leaked its `HttpClient`
   on the error path. Use `package:http` or `dart:io`'s `HttpClient` directly.
 
-## 2.0.0-dev.6 (unreleased)
+## 2.0.0-dev.6 (not published)
 
 ### Added
 - Response gzip compression (`RatelServer(gzip: ...)`, on by default) when the
@@ -363,20 +367,20 @@ All notable changes to this project are documented here. This project follows
 - `null` values now serialize as JSON `null` instead of the string `"null"`.
 - `Response.bytes` now writes a raw binary body instead of `data.toString()`.
 
-## 2.0.0-dev.5 (unreleased)
+## 2.0.0-dev.5 (not published)
 
 ### Added
 - `rateLimitMiddleware` — fixed-window per-IP rate limiting that returns `429`
   with a `Retry-After` header once the limit is exceeded.
 
-## 2.0.0-dev.4 (unreleased)
+## 2.0.0-dev.4 (not published)
 
 ### Added
 - `application/x-www-form-urlencoded` request body parsing (selected by
   `Content-Type`, in addition to JSON).
 - `Response.redirect(location, {statusCode})` helper.
 
-## 2.0.0-dev.3 (unreleased)
+## 2.0.0-dev.3 (not published)
 
 ### Added
 - Dynamic path parameters: `@PathParam('id')` binds `:id` segments (e.g.
@@ -392,7 +396,7 @@ All notable changes to this project are documented here. This project follows
 - Route handlers now receive the `RequestContext` (exposing `pathParams` and
   the authenticated `claims`).
 
-## 2.0.0-dev.2 (unreleased)
+## 2.0.0-dev.2 (not published)
 
 ### Added
 - Middleware pipeline (`Middleware` / `Next`) with global middleware on
@@ -411,7 +415,7 @@ All notable changes to this project are documented here. This project follows
 - `startServer()` now returns once listening; serving continues in the
   background.
 
-## 2.0.0-dev.1 (unreleased)
+## 2.0.0-dev.1 (not published)
 
 Start of the 2.0 line — a hardening and modernization effort. This pre-release
 covers the foundation work; APIs are still in flux and breaking changes are

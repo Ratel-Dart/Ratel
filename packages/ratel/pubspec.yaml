@@ -3,7 +3,7 @@ description: >-
   Ratel is a lightweight, annotation-driven backend framework for Dart with HTTP
   routing, dependency injection, middleware and JWT authentication.
 version: 2.0.0-dev.8
-repository: https://github.com/Ratel-Dart/Ratel
+repository: https://github.com/Ratel-Dart/Ratel/tree/develop/packages/ratel
 issue_tracker: https://github.com/Ratel-Dart/Ratel/issues
 homepage: https://github.com/Ratel-Dart/Ratel
 topics:

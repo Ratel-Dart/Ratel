@@ -29,7 +29,9 @@ a clean way to build RESTful APIs, with built-in support for:
 
 ## Install
 
-The `ratel` command comes from the [`ratel_cli`](https://pub.dev/packages/ratel_cli) package:
+The `ratel` command comes from the
+[`ratel_cli`](https://pub.dev/packages/ratel_cli) package and needs Dart 3.11 or
+newer:
 
 ```sh
 dart pub global activate ratel_cli

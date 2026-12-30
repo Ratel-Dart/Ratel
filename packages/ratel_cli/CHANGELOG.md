@@ -1,5 +1,10 @@
-## 2.0.0-dev.8 (unreleased)
+## 2.0.0-dev.8
 
+The first release of `ratel_cli` on pub.dev.
+
+- The message for an app on `ratel` 1.x, or on neither package, now names the
+  2.0 prerelease: `dart pub add "ratel:^2.0.0-dev.8"`. It used to suggest
+  commands that leave the app on `1.0.3`.
 - The generated entity toRow now writes a List<int> column as a Uint8List, so it
   is stored as bytes on every driver. Before, the Postgres driver bound it as an
   integer array, which failed or stored the wrong value on a bytea column.
