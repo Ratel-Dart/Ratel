@@ -1,9 +1,12 @@
 import 'package:ratel/ratel.dart';
 import 'package:ratel/runtime.dart';
 import 'package:ratel/src/validation/field_error_log.dart';
+import 'package:ratel/src/validation/field_path.dart';
 import 'package:test/test.dart';
 
+import '../support/fakes/counted_list.dart';
 import '../support/fixtures/models/archive_status.dart';
+import '../support/fixtures/models/letter.dart';
 import '../support/fixtures/models/seat.dart';
 import '../support/readings.dart';
 import '../support/rejections.dart';
@@ -280,6 +283,21 @@ void main() {
         );
       }
     });
+
+    test('lists only the first names of a long enum', () {
+      expect(
+        () => Readings.of(JsonValues.enumeration(Letter.values), 'z'),
+        mistyped('one of a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, '
+            's, t and 2 more'),
+      );
+    });
+
+    test('looks no further than the value it finds', () {
+      final values = CountedList(Letter.values);
+      final read = JsonValues.list(JsonValues.enumeration(values));
+      expect(Readings.of(read, ['a', 'b', 'a']), hasLength(3));
+      expect(values.reads, 4);
+    });
   });
 
   group('object', () {
@@ -320,6 +338,43 @@ void main() {
           mistyped('a valid Seat'),
           reason: name,
         );
+      }
+    });
+
+    test('is refused below the deepest level Ratel reads', () {
+      late final JsonReader<Map<String, Object?>> node;
+      Map<String, Object?>? decode(JsonFields fields) {
+        fields.optional('child', node);
+        fields.optional('children', JsonValues.list(node));
+        return fields.hasErrors ? null : fields.json;
+      }
+
+      node = JsonValues.object(decode);
+
+      Object? nested(int levels, Object? Function(Object? child) around) {
+        Object? json = <String, Object?>{};
+        for (var level = 0; level < levels; level++) {
+          json = around(json);
+        }
+        return json;
+      }
+
+      Object? child(Object? json) => <String, Object?>{'child': json};
+      Object? children(Object? json) => <String, Object?>{
+            'children': [json],
+          };
+      final tooDeep = throwsA(isA<ValidationException>().having(
+        (e) => '${e.errors.single.rule} ${e.errors.single.message}',
+        'error',
+        'depth must not be nested more than 500 levels deep',
+      ));
+
+      const deepest = FieldPath.maxDepth;
+      expect(Readings.of(node, nested(deepest, child)), isNotNull);
+      expect(Readings.of(node, nested(deepest ~/ 2, children)), isNotNull);
+      for (final levels in [deepest + 1, deepest * 20]) {
+        expect(() => Readings.of(node, nested(levels, child)), tooDeep);
+        expect(() => Readings.of(node, nested(levels, children)), tooDeep);
       }
     });
 

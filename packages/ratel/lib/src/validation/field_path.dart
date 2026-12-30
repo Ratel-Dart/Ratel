@@ -21,6 +21,8 @@ final class FieldPath {
 
   static const maxLength = 256;
 
+  static const maxDepth = 500;
+
   static const _cut = '…';
 
   final FieldPath? _parent;

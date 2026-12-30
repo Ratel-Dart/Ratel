@@ -184,7 +184,7 @@ recognises their annotations and classes by package and name.
 | `ratel_constraint_unsupported_type` | A constraint sits on a type it cannot check, such as `@Email` on an `int` or `@Min` on a `String`. The type argument of `Constraint<T>` says what a constraint of your own checks. |
 | `ratel_constraint_invalid_argument` | No value can meet a constraint: `@Size(min: 5, max: 2)`, a negative size, or a `@Matches` pattern that is not a valid regular expression in Unicode mode, which refuses needless escapes such as `\@`. |
 | `ratel_constraint_not_copyable` | Generated code cannot repeat a constraint, because its class or constructor is private, or an argument is a private enum value or something like a function. |
-| `ratel_constraint_misplaced` | Nothing would check a constraint where it sits: on a class, a `@Body()`, context or socket parameter, or a member that is not decoded, such as a computed getter or a private field. |
+| `ratel_constraint_misplaced` | Nothing would check a constraint where it sits: on a class, a `@Body()`, context or socket parameter, a member that is not decoded, such as a computed getter or a private field, or a parameter of a constructor Ratel does not check, such as a named factory. |
 | `ratel_entity_abstract` | An `@Entity` class is abstract or sealed. |
 | `ratel_entity_generic` | An `@Entity` class has type parameters. |
 | `ratel_entity_no_id` | An entity has no `@Id()` field. |

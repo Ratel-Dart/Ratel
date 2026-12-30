@@ -13,6 +13,12 @@ abstract final class NestedTypes {
       ? _argument(type, type.element.library.typeProvider.mapElement)
       : null;
 
+  static InterfaceType? contentsOf(InterfaceType type) {
+    final provider = type.element.library.typeProvider;
+    return type.asInstanceOf(provider.iterableElement) ??
+        type.asInstanceOf(provider.mapElement);
+  }
+
   static InterfaceType? dtoIn(DartType type) {
     final inner = itemOf(type) ?? valueOf(type);
     if (inner != null) return dtoIn(inner);
@@ -22,6 +28,7 @@ abstract final class NestedTypes {
   }
 
   static DartType? _argument(InterfaceType type, InterfaceElement container) {
+    if (JsonTypes.kind(type) == JsonKind.dto) return null;
     final argument = type.asInstanceOf(container)?.typeArguments.last;
     return type.typeArguments.contains(argument) ? argument : null;
   }

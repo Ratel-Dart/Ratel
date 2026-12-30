@@ -11,6 +11,7 @@ import '../support/fixtures/codecs/seat_codec.dart';
 import '../support/fixtures/codecs/ticket_codec.dart';
 import '../support/fixtures/definitions/booking_controller_definition.dart';
 import '../support/fixtures/definitions/strict_input_controller_definition.dart';
+import '../support/fixtures/models/booking.dart';
 import '../support/fixtures/models/seat.dart';
 import '../support/http_probe.dart';
 
@@ -149,6 +150,37 @@ void main() {
           ('seats[1].label', 'required', 'is required'),
         ],
       );
+    });
+
+    test('are reported next to a body its class refuses', () async {
+      final strict = RatelServer(
+        port: 0,
+        registry: RatelRegistry.fromManifest(
+          RatelManifest(
+            controllers: const [BookingControllerDefinition.value],
+            jsonCodecs: [
+              JsonCodecDefinition<Booking>(
+                encode: BookingCodec.definition.encode,
+                decode: (fields) => throw ArgumentError('closed'),
+              ),
+            ],
+          ),
+        ),
+      );
+      await strict.startServer();
+      addTearDown(() => strict.stop(force: true));
+      final (status, body) =
+          await HttpProbe(strict.boundPort!).send('PUT', '/bookings/0');
+      expect(status, 400);
+      expect(jsonDecode(body), {
+        'type': 'about:blank',
+        'title': 'Bad Request',
+        'status': 400,
+        'detail': 'Request body does not match Booking',
+        'errors': [
+          {'field': 'id', 'rule': 'min', 'message': 'must be at least 1'},
+        ],
+      });
     });
 
     test('do not hide a body that cannot be read at all', () async {

@@ -1,3 +1,4 @@
+import '../exceptions/bad_request_exception.dart';
 import '../exceptions/validation_exception.dart';
 import 'constraint.dart';
 import 'field_error.dart';
@@ -16,6 +17,8 @@ final class FieldReport {
 
   bool get isFull => _log.isFull;
 
+  bool get isTooDeep => _path.depth > FieldPath.maxDepth;
+
   bool failedSince(int mark) => isFull || _log.errors.length > mark;
 
   FieldReport field(String name) =>
@@ -31,9 +34,18 @@ final class FieldReport {
 
   Null mistyped(String expected) => _add('type', 'must be $expected');
 
+  Null tooDeep() => _add(
+        'depth',
+        'must not be nested more than ${FieldPath.maxDepth} levels deep',
+      );
+
   Null refused(Type type) {
     mistyped('a valid $type');
     _log.unwound(_path.depth);
+  }
+
+  Null refusedBody(Type type) {
+    _log.refusal = 'Request body does not match $type';
   }
 
   Null include(ValidationException failure) {
@@ -52,9 +64,15 @@ final class FieldReport {
   }
 
   void verify() {
-    if (_log.errors.isNotEmpty) {
-      throw ValidationException(List.unmodifiable(_log.errors));
+    final refusal = _log.refusal;
+    if (_log.errors.isEmpty) {
+      if (refusal == null) return;
+      throw BadRequestException(refusal);
     }
+    final errors = List<FieldError>.unmodifiable(_log.errors);
+    throw refusal == null
+        ? ValidationException(errors)
+        : ValidationException(errors, refusal);
   }
 
   Null _add(String rule, String message) {

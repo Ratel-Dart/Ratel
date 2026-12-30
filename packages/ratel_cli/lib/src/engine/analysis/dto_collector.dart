@@ -199,12 +199,13 @@ final class DtoCollector {
     }
     if (!valid) return;
     _plans[key] = plan;
-    _constraints[key] =
-        _constraintsOf.collect(type, _propertiesOf(key, type), path, {
-      for (final argument in plan.arguments)
-        if (argument.property case final property?) property: argument.type,
-      for (final field in plan.assignments) field.name: field.type,
-    });
+    _constraints[key] = _constraintsOf.collect(
+      type,
+      _propertiesOf(key, type),
+      [plan.constructor],
+      path,
+      _decodedTypes(plan),
+    );
     final owner = type.element.name;
     for (final argument in plan.arguments) {
       final property = argument.property;
@@ -231,6 +232,12 @@ final class DtoCollector {
       );
     }
   }
+
+  static Map<String, DartType> _decodedTypes(ConstructionPlan plan) => {
+        for (final argument in plan.arguments)
+          if (argument.property case final property?) property: argument.type,
+        for (final field in plan.assignments) field.name: field.type,
+      };
 
   void _follow(
     DartType type,

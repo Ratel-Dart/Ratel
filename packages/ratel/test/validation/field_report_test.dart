@@ -1,6 +1,7 @@
 import 'package:ratel/ratel.dart';
 import 'package:ratel/runtime.dart';
 import 'package:ratel/src/validation/field_error_log.dart';
+import 'package:ratel/src/validation/field_path.dart';
 import 'package:test/test.dart';
 
 import '../support/fixtures/constraints/uppercase.dart';
@@ -61,6 +62,42 @@ void main() {
         FieldError(field: 'owner', rule: 'a', message: 'b'),
       ]),
     );
+  });
+
+  group('a refused body', () {
+    test('answers with a detail when nothing else is wrong', () {
+      report.refusedBody(Uri);
+      expect(
+        report.verify,
+        throwsA(isA<BadRequestException>()
+            .having((e) => e, 'type', isNot(isA<ValidationException>()))
+            .having((e) => e.message, 'message',
+                'Request body does not match Uri')),
+      );
+    });
+
+    test('keeps the errors found before and after it', () {
+      report.field('limit').missing();
+      report.refusedBody(Uri);
+      report.field('page').missing();
+      expect(
+        report.verify,
+        throwsA(isA<ValidationException>()
+            .having(
+                (e) => e.message, 'message', 'Request body does not match Uri')
+            .having((e) => [for (final error in e.errors) error.field],
+                'fields', ['limit', 'page'])),
+      );
+    });
+  });
+
+  test('is too deep past the deepest level it reads', () {
+    var at = report;
+    for (var level = 0; level < FieldPath.maxDepth; level++) {
+      at = at.item(0);
+    }
+    expect(at.isTooDeep, isFalse);
+    expect(at.field('next').isTooDeep, isTrue);
   });
 
   group('check', () {

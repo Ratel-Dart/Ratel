@@ -7,6 +7,7 @@ import 'json_reader.dart';
 abstract final class JsonValues {
   static const _minInt = -9223372036854775808.0;
   static const _maxIntExclusive = 9223372036854775808.0;
+  static const _maxNames = 20;
 
   static Object? any(Object? json, FieldReport report) => json;
 
@@ -92,14 +93,13 @@ abstract final class JsonValues {
       );
 
   static JsonReader<E> enumeration<E extends Enum>(List<E> values) =>
-      (json, report) => _scalar(
-            json,
-            report,
-            'one of ${values.map((candidate) => candidate.name).join(', ')}',
-            (given) => values
-                .where((candidate) => candidate.name == given)
-                .firstOrNull,
-          );
+      (json, report) {
+        if (json == null || _isBlank(json)) return null;
+        for (final candidate in values) {
+          if (candidate.name == json) return candidate;
+        }
+        return report.mistyped('one of ${_names(values)}');
+      };
 
   static JsonReader<T> object<T extends Object>(
     T? Function(JsonFields fields) decode,
@@ -150,8 +150,16 @@ abstract final class JsonValues {
     String expected,
     T? Function(Object given) parse,
   ) {
-    if (json == null || json is String && json.trim().isEmpty) return null;
+    if (json == null || _isBlank(json)) return null;
     return parse(json) ?? report.mistyped(expected);
+  }
+
+  static bool _isBlank(Object json) => json is String && json.trim().isEmpty;
+
+  static String _names(List<Enum> values) {
+    final shown = values.take(_maxNames).map((value) => value.name).join(', ');
+    final hidden = values.length - _maxNames;
+    return hidden > 0 ? '$shown and $hidden more' : shown;
   }
 
   static JsonReader<T> _present<T extends Object>(JsonReader<T> read) =>
@@ -164,6 +172,7 @@ abstract final class JsonValues {
 
   static Map<String, Object?>? _object(Object? json, FieldReport report) {
     if (json == null) return null;
+    if (report.isTooDeep) return report.tooDeep();
     if (json is Map<String, Object?>) return json;
     if (json is Map && json.keys.every((key) => key is String)) {
       return json.cast<String, Object?>();
@@ -177,6 +186,7 @@ abstract final class JsonValues {
     T? Function(Object? json, FieldReport report) read,
   ) {
     if (json == null) return null;
+    if (report.isTooDeep) return report.tooDeep();
     if (json is! List) return report.mistyped('a JSON array');
     final values = <T>[];
     for (final (index, given) in json.indexed) {

@@ -8,9 +8,11 @@ final class ScannedInspection {
     required this.type,
     required this.constraints,
     required this.nested,
+    this.contents,
   });
 
   final InterfaceType type;
   final Map<String, List<ScannedConstraint>> constraints;
   final List<ScannedField> nested;
+  final InterfaceType? contents;
 }

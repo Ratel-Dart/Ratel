@@ -4,7 +4,7 @@ import 'package:analyzer/dart/element/type.dart';
 import '../model/scanned_field.dart';
 import '../model/scanned_inspection.dart';
 import 'constraint_collector.dart';
-import 'construction_planner.dart';
+import 'constructor_queries.dart';
 import 'dto_constraints.dart';
 import 'dto_reporter.dart';
 import 'element_queries.dart';
@@ -23,13 +23,16 @@ final class InspectionCollector {
     final key = JsonTypes.key(type);
     if (_found.containsKey(key)) return;
     final properties = ElementQueries.readable(type);
-    final nested = _nested(type, properties);
+    final constructors = ConstructorQueries.settingMembers(type);
+    final nested = _nested(properties, constructors);
+    final contents = NestedTypes.contentsOf(type);
     _found[key] = ScannedInspection(
       type: type,
-      constraints: _constraints.collect(type, properties, path, {
+      constraints: _constraints.collect(type, properties, constructors, path, {
         for (final property in properties) property.name: property.type,
       }),
       nested: nested,
+      contents: contents,
     );
     if (!JsonTypes.isPublic(type)) {
       _reportPrivate[key] = () => _reporter.privateType(
@@ -39,15 +42,28 @@ final class InspectionCollector {
             key,
           );
     }
+    final owner = '${type.element.name}';
+    if (contents != null) {
+      _follow(contents, [...path, owner], type.element, '$key[]');
+    }
     for (final field in nested) {
-      final dto = NestedTypes.dtoIn(field.type);
-      if (dto == null) continue;
-      final at = [...path, '${type.element.name}.${field.name}'];
-      if (!JsonTypes.grows(dto)) {
-        inspect(dto, at, field.element);
-      } else if (_isConstrained(dto)) {
-        _reporter.growingType(dto, at, field.element, '$key.${field.name}');
-      }
+      final at = [...path, '$owner.${field.name}'];
+      _follow(field.type, at, field.element, '$key.${field.name}');
+    }
+  }
+
+  void _follow(
+    DartType type,
+    List<String> path,
+    Element anchor,
+    String subject,
+  ) {
+    final dto = NestedTypes.dtoIn(type);
+    if (dto == null) return;
+    if (!JsonTypes.grows(dto)) {
+      inspect(dto, path, anchor);
+    } else if (_isConstrained(dto)) {
+      _reporter.growingType(dto, path, anchor, subject);
     }
   }
 
@@ -64,8 +80,11 @@ final class InspectionCollector {
             constraints: found.constraints,
             nested: [
               for (final field in found.nested)
-                if (needed.contains(_dtoKey(field))) field,
+                if (needed.contains(_dtoKey(field.type))) field,
             ],
+            contents: needed.contains(_dtoKey(found.contents))
+                ? found.contents
+                : null,
           ),
     ];
   }
@@ -79,21 +98,23 @@ final class InspectionCollector {
     while (before != needed.length) {
       before = needed.length;
       for (final MapEntry(:key, value: found) in _found.entries) {
-        if (found.nested.map(_dtoKey).any(needed.contains)) needed.add(key);
+        final held = [
+          found.contents,
+          for (final field in found.nested) field.type,
+        ];
+        if (held.map(_dtoKey).any(needed.contains)) needed.add(key);
       }
     }
     return needed;
   }
 
   static List<ScannedField> _nested(
-    InterfaceType type,
     List<ScannedField> properties,
+    List<ConstructorElement> constructors,
   ) {
     final parameters = {
-      for (final parameter
-          in ConstructionPlanner.constructorOf(type)?.formalParameters ??
-              const <FormalParameterElement>[])
-        parameter.name,
+      for (final constructor in constructors)
+        for (final parameter in constructor.formalParameters) parameter.name,
     };
     return [
       for (final property in properties)
@@ -111,12 +132,14 @@ final class InspectionCollector {
         _ => false,
       };
 
-  static bool _isConstrained(InterfaceType dto) =>
-      DtoConstraints.of(dto, ElementQueries.readable(dto)).isNotEmpty;
+  static bool _isConstrained(InterfaceType dto) => DtoConstraints.of(
+        dto,
+        ElementQueries.readable(dto),
+        ConstructorQueries.settingMembers(dto),
+      ).isNotEmpty;
 
-  static String? _dtoKey(ScannedField field) =>
-      switch (NestedTypes.dtoIn(field.type)) {
-        null => null,
-        final dto => JsonTypes.key(dto),
-      };
+  static String? _dtoKey(DartType? type) {
+    final dto = type == null ? null : NestedTypes.dtoIn(type);
+    return dto == null ? null : JsonTypes.key(dto);
+  }
 }

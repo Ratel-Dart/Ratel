@@ -100,7 +100,7 @@ void main() {
           about(code, 'The parameter age of MisusedController.parameters');
       expect(age.message, contains('has type int?, but @Email()'));
       expect(age.path, endsWith('misused_controller.dart'));
-      expect(age.line, 38);
+      expect(age.line, 46);
     });
 
     test('ignores a class that is never decoded', () {
@@ -123,7 +123,7 @@ void main() {
       );
       expect(
         about(code, 'The parameter q of MisusedController.parameters').line,
-        39,
+        47,
       );
     });
 
@@ -193,11 +193,21 @@ void main() {
         '$stray.shared is marked @NotBlank()',
         '$stray.fixed is marked @NotBlank()',
         '$stray.total is marked @Max(3)',
+        'MisusedController.badge -> Badge.of(name) is marked @NotBlank()',
+        'MisusedController.ticket -> Ticket.open(title) is marked @NotBlank()',
         'The parameter ctx of MisusedController.parameters is marked '
             '@Anything()',
         'The parameter box of MisusedController.body is marked @Anything()',
         'The parameter socket of MisusedController.chat is marked @Anything()',
       ]),
     );
+    final badge = about(code, 'MisusedController.badge -> Badge.of(name)');
+    expect(
+      badge.message,
+      endsWith('but Ratel does not check the parameters of that constructor. '
+          'Move the constraint to a public field, or remove it.'),
+    );
+    expect(badge.path, endsWith('badge.dart'));
+    expect(badge.line, 6);
   });
 }

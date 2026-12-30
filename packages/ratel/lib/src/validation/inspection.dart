@@ -1,5 +1,7 @@
+import '../serialization/json_mismatch.dart';
 import 'constraint.dart';
 import 'field_report.dart';
+import 'unset_member.dart';
 import 'value_check.dart';
 
 final class Inspection {
@@ -28,18 +30,40 @@ final class Inspection {
         }
       };
 
-  void check(String field, Object? value, List<Constraint> constraints) =>
-      _report.field(field).check(value, constraints);
+  void check<T extends Object>(
+    String field,
+    T? Function() read,
+    List<Constraint> constraints,
+  ) {
+    final at = _report.field(field);
+    final T? value;
+    try {
+      value = read();
+    } catch (error) {
+      if (UnsetMember.isCausedBy(error)) return;
+      if (!JsonMismatch.isCausedBy(error)) rethrow;
+      return at.refused(T);
+    }
+    at.check(value, constraints);
+  }
 
   void nested<T extends Object>(
     String field,
-    T? value,
+    T? Function() read,
     ValueCheck<T> check,
-  ) =>
-      _at(_report.field(field)).visit(value, check);
+  ) {
+    final T? value;
+    try {
+      value = read();
+    } catch (_) {
+      return;
+    }
+    _at(_report.field(field)).visit(value, check);
+  }
 
   void visit<T extends Object>(T? value, ValueCheck<T> check) {
     if (value == null || _report.isFull || !_visited.add(value)) return;
+    if (_report.isTooDeep) return _report.tooDeep();
     check(value, this);
   }
 

@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import '../exceptions/bad_request_exception.dart';
 import '../exceptions/validation_exception.dart';
 import '../http/multipart_data.dart';
 import '../http/multipart_parser.dart';
@@ -146,9 +145,7 @@ abstract final class ArgumentResolver {
       return report.include(failure);
     } catch (error) {
       if (!JsonMismatch.isCausedBy(error)) rethrow;
-      throw BadRequestException(
-        'Request body does not match ${parameter.type}',
-      );
+      return report.refusedBody(parameter.type);
     }
     if (body == null && !fields.hasErrors) {
       throw StateError(

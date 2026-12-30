@@ -415,11 +415,14 @@ of the wrong type and violated constraints, in the body and in the parameters.
 `field` is the path to the value: `address.street` inside a nested class,
 `items[2].name` inside a list or a set, `prices["en-US"].amount` under the key
 of a map, and the name of the query, path, header or cookie parameter. `rule`
-is `required`, `type` or the rule of a constraint. A request stops being read
-after 1000 errors, or sooner when objects nested hundreds of levels deep keep
-throwing in their constructors, and a path over 256 characters keeps only its
-end. A body that cannot be read at all, such as malformed JSON, has a `detail`
-and no `errors`.
+is `required`, `type`, `depth` or the rule of a constraint. A body that cannot
+be read at all, such as malformed JSON, has a `detail` and no `errors`.
+
+The size of an answer is limited. A request stops being read after 1000 errors,
+or sooner when objects nested hundreds of levels deep keep throwing in their
+constructors. An object, a list or a map more than 500 levels down is not read,
+and has the rule `depth`. A path over 256 characters keeps only its end, and the
+message for an unknown enum value lists the first 20 names.
 
 | Constraint | Checks | Accepts |
 | --- | --- | --- |
@@ -437,6 +440,12 @@ constraint skips `null`: whether a field may be missing is what its type says,
 so `int? age` with `@Min(18)` is optional, and at least 18 when given. A
 default value has to meet the constraints as well, so
 `@NotBlank() this.name = ''` still asks for a name.
+
+Ratel calls the unnamed constructor, so that is the one whose parameters may
+have constraints, along with any constructor it runs through `this._(...)` or
+`super(...)`. Where a `fromJson` of yours builds the object, private and named
+constructors count as well, except named factories. A constraint on any other
+constructor would never be checked, so it is a build error.
 
 A value with an error inside is never built, so your own constraints on it wait
 until the inside is right. `@Size` does not: it counts the items the request
@@ -488,12 +497,17 @@ if (await users.exists(user.email)) {
 public fields and getters are checked, and the errors name the Dart field. So
 are those of the objects it holds, whether they have a `fromJson` or not: Ratel
 follows its fields, its abstract getters and the getters named after a
-parameter of its unnamed constructor, through lists, sets and maps, which
-covers `json_serializable` and `freezed`. It goes by the declared types, so a
-constraint that only a subclass declares is not checked. When a constructor or
-a `fromJson` refuses the values with a `TypeError`, a `FormatException` or an
-`ArgumentError`, the answer is a `400` as well: `must be a valid Address` for a
-nested class, and a `detail` for the body itself.
+constructor parameter, through lists, sets and maps, which covers
+`json_serializable` and `freezed`. A class that is itself a list or a map is
+checked along with its items. Ratel goes by the declared types, so a constraint
+that only a subclass declares is not checked. A `late` field that nothing set
+counts as `null`, and a getter that throws has nothing to follow.
+
+**Refused values.** When a constructor, a `fromJson` or a getter with a
+constraint throws a `TypeError`, a `FormatException` or an `ArgumentError`, the
+answer is a `400` as well. A nested class gets `must be a valid Address`, and a
+getter the same with its own type. The body itself gets a `detail`, next to the
+`errors` found elsewhere in the request.
 
 ## Errors
 

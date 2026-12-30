@@ -498,6 +498,31 @@ class Box<T> {
   final T value;
 }
 ''',
+    'lib/models/badge.dart': '''
+import 'package:ratel/ratel.dart';
+
+class Badge {
+  Badge(this.name);
+
+  Badge.of(@NotBlank() this.name);
+
+  final String name;
+}
+''',
+    'lib/models/ticket.dart': '''
+import 'package:ratel/ratel.dart';
+
+class Ticket {
+  Ticket._(this.title);
+
+  factory Ticket.open(@NotBlank() String title) => Ticket._(title);
+
+  factory Ticket.fromJson(Map<String, dynamic> json) =>
+      Ticket.open(json['title'] as String);
+
+  final String title;
+}
+''',
     'lib/models/outgoing.dart': '''
 import 'package:ratel/ratel.dart';
 
@@ -514,12 +539,14 @@ import 'dart:io';
 import 'package:ratel/ratel.dart';
 
 import 'constraints/anything.dart';
+import 'models/badge.dart';
 import 'models/box.dart';
 import 'models/hidden.dart';
 import 'models/limits.dart';
 import 'models/outgoing.dart';
 import 'models/profile.dart';
 import 'models/stray.dart';
+import 'models/ticket.dart';
 
 @Controller('/misused')
 class MisusedController {
@@ -534,6 +561,12 @@ class MisusedController {
 
   @Post('/stray')
   Future<Response> stray(@Body() Stray stray) async => Response.json();
+
+  @Post('/badge')
+  Future<Response> badge(@Body() Badge badge) async => Response.json();
+
+  @Post('/ticket')
+  Future<Response> ticket(@Body() Ticket ticket) async => Response.json();
 
   @Post('/text')
   Future<Response> text(@Body() Box<String> box) async => Response.json();

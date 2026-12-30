@@ -319,7 +319,7 @@ void main() {
   });
 
   group('a deeply nested body', () {
-    const depth = 1000;
+    const depth = 400;
     final decode = CommentCodec.definition.decode!;
 
     (Duration, int) timed(Map<String, Object?> json) {

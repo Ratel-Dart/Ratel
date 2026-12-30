@@ -62,11 +62,31 @@ void main() {
 
   test('follows only classes that lead to a constraint', () {
     expect(manifest, isNot(contains('_checkPlain')));
-    expect(manifest, isNot(contains("'plain', value.plain")));
+    expect(manifest, isNot(contains("'plain', () => value.plain")));
     expect(
       manifest,
       matches(RegExp(r'=>\n      i\d+\.Plain\.fromJson\(fields\.json\);')),
     );
+  });
+
+  test('skips the members a good object leaves unset', () {
+    expect(probe['ledger'], isEmpty);
+    expect(probe['lateLedger'], [
+      'note must not be blank',
+      'vault.street must not be blank',
+      'office.street must not be blank',
+    ]);
+  });
+
+  test('checks a class that is a collection as well as its items', () {
+    expect(probe['brokenLedger'], [
+      'page.total must be at least 1',
+      'page[0].count must be at least 1',
+      'roll.total must be at least 1',
+      'roll[0].count must be at least 1',
+      'prices.currency must not be blank',
+      'prices["a"].cents must be at least 0',
+    ]);
   });
 
   test('leaves computed members alone', () {

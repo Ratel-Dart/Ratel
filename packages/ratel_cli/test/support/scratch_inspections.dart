@@ -157,10 +157,102 @@ class Envelope {
   final Plain? plain;
 }
 ''',
+    'lib/models/paged.dart': '''
+import 'dart:collection';
+
+import 'package:ratel/ratel.dart';
+
+class Paged<T> extends ListBase<T> {
+  Paged(this._items, this.total);
+
+  final List<T> _items;
+  @Min(1)
+  final int total;
+
+  @override
+  int get length => _items.length;
+
+  @override
+  set length(int value) => _items.length = value;
+
+  @override
+  T operator [](int index) => _items[index];
+
+  @override
+  void operator []=(int index, T value) => _items[index] = value;
+}
+''',
+    'lib/models/item_roll.dart': '''
+import 'item.dart';
+import 'paged.dart';
+
+class ItemRoll extends Paged<Item> {
+  ItemRoll(super.items, super.total);
+}
+''',
+    'lib/models/price_list.dart': '''
+import 'dart:collection';
+
+import 'package:ratel/ratel.dart';
+
+import 'money.dart';
+
+class PriceList<T extends Money> extends UnmodifiableMapView<String, T> {
+  PriceList(super.prices, this.currency);
+
+  @NotBlank()
+  final String currency;
+}
+''',
+    'lib/models/ledger.dart': '''
+import 'package:ratel/ratel.dart';
+
+import 'item.dart';
+import 'item_roll.dart';
+import 'money.dart';
+import 'paged.dart';
+import 'place.dart';
+import 'price_list.dart';
+
+class Ledger {
+  Ledger({Place? office, required this.page, required this.roll, required this.prices})
+      : _office = office;
+
+  factory Ledger.fromJson(Map<String, dynamic> json) {
+    Place? place(String key) => switch (json[key]) {
+          final String street => Place(street: street),
+          _ => null,
+        };
+    final total = json['total'] as int;
+    final items = [Item(json['count'] as int)];
+    final ledger = Ledger(
+      office: place('office'),
+      page: Paged(items, total),
+      roll: ItemRoll([...items.map((item) => Item(item.count))], total),
+      prices: PriceList({'a': Money(json['cents'] as int)}, json['currency'] as String),
+    );
+    if (place('vault') case final vault?) ledger.vault = vault;
+    if (json['note'] case final String note) ledger.note = note;
+    return ledger;
+  }
+
+  final Place? _office;
+  final Paged<Item> page;
+  final ItemRoll roll;
+  final PriceList<Money> prices;
+  late Place vault;
+  late final Place archive;
+  @NotBlank()
+  late String note;
+
+  Place get office => _office!;
+}
+''',
     'lib/depot_controller.dart': '''
 import 'package:ratel/ratel.dart';
 
 import 'models/envelope.dart';
+import 'models/ledger.dart';
 import 'models/plain.dart';
 import 'models/shipment.dart';
 
@@ -174,6 +266,9 @@ class DepotController {
 
   @Post('/plain')
   Future<Response> plain(@Body() Plain plain) async => Response.json();
+
+  @Post('/ledgers')
+  Future<Response> open(@Body() Ledger ledger) async => Response.json();
 }
 ''',
     'bin/probe.dart': r'''
@@ -181,6 +276,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:depot/models/envelope.dart';
+import 'package:depot/models/ledger.dart';
 import 'package:depot/models/shipment.dart';
 import 'package:ratel/ratel.dart';
 import 'package:ratel/runtime.dart';
@@ -235,7 +331,18 @@ void main() {
     'parcel': {'label': '', 'street': ''},
   };
 
+  const ledger = {'total': 1, 'count': 1, 'cents': 1, 'currency': 'BRL'};
+
   stdout.writeln(jsonEncode({
+    'ledger': decode(Ledger, ledger),
+    'lateLedger': decode(
+      Ledger,
+      {...ledger, 'office': '', 'vault': '', 'note': ' '},
+    ),
+    'brokenLedger': decode(
+      Ledger,
+      {'total': 0, 'count': 0, 'cents': -1, 'currency': ''},
+    ),
     'shipment': decode(Shipment, shipment),
     'broken': decode(Shipment, broken),
     'envelope': decode(Envelope, {'shipment': shipment, 'note': 'n'}),

@@ -6,6 +6,7 @@ final class FieldErrorLog {
   static const maxUnwoundLevels = 50000;
 
   final List<FieldError> errors = [];
+  String? refusal;
   int _unwoundLevels = 0;
 
   bool get isFull =>

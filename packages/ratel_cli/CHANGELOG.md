@@ -18,7 +18,8 @@
   `@Matches` and any subclass of `Constraint<T>`) are read from the fields of a
   body class, from the constructor parameters that set them, primary, inherited
   and super ones included, from the getters of implemented interfaces, and from
-  route parameters. The generated code repeats each one as a `const`
+  route parameters. A class with its own `fromJson` may carry them on private
+  and named constructors too. The generated code repeats each one as a `const`
   expression.
 - Generated decoders read every field before they call the constructor, so one
   400 lists all missing fields, wrong types and violated constraints, with paths

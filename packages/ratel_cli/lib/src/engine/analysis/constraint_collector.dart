@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import '../diagnostics/diagnostic_codes.dart';
@@ -17,6 +18,7 @@ final class ConstraintCollector {
   Map<String, List<ScannedConstraint>> collect(
     InterfaceType type,
     List<ScannedField> properties,
+    List<ConstructorElement> constructors,
     List<String> path,
     Map<String, DartType> checked,
   ) {
@@ -32,7 +34,7 @@ final class ConstraintCollector {
         subject: '$key ${constraint.source}',
       );
     }
-    final constraints = DtoConstraints.of(type, properties);
+    final constraints = DtoConstraints.of(type, properties, constructors);
     for (final MapEntry(key: name, value: found) in constraints.entries) {
       final target = checked[name];
       for (final constraint in found) {
@@ -58,6 +60,20 @@ final class ConstraintCollector {
           subject: '$key.$name ${constraint.source}',
         );
       }
+    }
+    final strays =
+        DtoConstraints.strays(type, properties, constructors, constraints);
+    for (final constraint in strays) {
+      final parameter = constraint.element;
+      final place = '${parameter.enclosingElement?.name}(${parameter.name})';
+      _reporter.report(
+        parameter,
+        DiagnosticCodes.constraintMisplaced,
+        '$label.$place is marked ${constraint.source}, but Ratel does not check '
+        'the parameters of that constructor. Move the constraint to a public '
+        'field, or remove it.',
+        subject: '$key.$place ${constraint.source}',
+      );
     }
     return constraints;
   }

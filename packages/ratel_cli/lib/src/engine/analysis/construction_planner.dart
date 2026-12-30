@@ -18,7 +18,7 @@ abstract final class ConstructionPlanner {
     if (element is! ClassElement || element.isAbstract || element.isSealed) {
       return (plan: null, problem: '$name is abstract');
     }
-    final constructor = constructorOf(type);
+    final constructor = _constructorOf(type);
     if (constructor == null) {
       return (plan: null, problem: '$name has no public unnamed constructor');
     }
@@ -71,7 +71,7 @@ abstract final class ConstructionPlanner {
     );
   }
 
-  static ConstructorElement? constructorOf(InterfaceType type) => type
+  static ConstructorElement? _constructorOf(InterfaceType type) => type
       .constructors
       .where(
           (constructor) => constructor.name == 'new' && !constructor.isPrivate)

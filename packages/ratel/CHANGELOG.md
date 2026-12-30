@@ -5,9 +5,6 @@ All notable changes to this project are documented here. This project follows
 
 ## 2.0.0-dev.8 (unreleased)
 
-- A refused socket upgrade now answers with `Connection: close`. `dart:io` closes
-  that connection anyway, so a client or proxy that tried to reuse it could
-  lose its next request.
 ### Removed
 - **`@Json` is gone** (breaking). JSON conversion is discovered from the route
   signatures, the way Spring does with Jackson: the type of every `@Body()`
@@ -94,6 +91,9 @@ All notable changes to this project are documented here. This project follows
   `prices["en-US"]`), rule and message. An app reports its own with
   `ValidationException`, which carries a list of `FieldError`. Classes nested in
   a body are checked too, also inside a class with its own `fromJson`.
+- **A limit on nesting.** An object, a list or a map more than 500 levels down in
+  a body answers `400` with the rule `depth`. Before, a body nested deep enough
+  answered 500 with a stack overflow.
 - **Typed JSON decoding.** Generated decoders build a class through its public
   unnamed constructor, so immutable DTOs with final fields and a `const`
   constructor work, as do nested classes, `List`, `Set` and `Map<String, T>`
@@ -268,6 +268,9 @@ All notable changes to this project are documented here. This project follows
   correlation id of a 500 leads to the error and its stack trace (WARNING and
   above on stderr, the rest on stdout). If your app attaches its own handler to
   Logger.root, pass logToConsole: false to avoid printing each record twice.
+- A refused socket upgrade now answers with `Connection: close`. `dart:io` closes
+  that connection anyway, so a client or proxy that tried to reuse it could
+  lose its next request.
 - Error responses (401, 400, 404, 405, 500 and onError responses) now pass back
   through the middleware chain, so CorsMiddleware and SecurityHeadersMiddleware
   add their headers to them and browser clients see the real status instead of a

@@ -39,14 +39,17 @@ final class InspectionEmitter {
         in inspection.constraints.entries) {
       checks.write(_statement('check', [
         DartLiteral.string(name),
-        'value.$name',
+        '() => value.$name',
         'const ${ConstraintEmitter.list(constraints, _types)}',
       ]));
+    }
+    if (inspection.contents case final contents?) {
+      checks.writeln('    ${_check(contents)}(value, inspection);');
     }
     for (final field in inspection.nested) {
       checks.write(_statement('nested', [
         DartLiteral.string(field.name),
-        'value.${field.name}',
+        '() => value.${field.name}',
         _check(field.type),
       ]));
     }
