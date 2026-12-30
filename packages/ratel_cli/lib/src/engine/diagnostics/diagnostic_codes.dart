@@ -17,6 +17,7 @@ abstract final class DiagnosticCodes {
   static const constraintMisplaced = 'ratel_constraint_misplaced';
   static const unsupportedMain = 'ratel_unsupported_main';
   static const missingMain = 'ratel_missing_main';
+  static const dependencyCycle = 'ratel_dependency_cycle';
   static const noControllers = 'ratel_no_controllers';
   static const entityAbstract = 'ratel_entity_abstract';
   static const entityGeneric = 'ratel_entity_generic';

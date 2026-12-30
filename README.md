@@ -27,7 +27,8 @@ The framework and the ORM are independent projects, like NestJS and Prisma, and
 live in separate repositories. An HTTP app can talk to its database through any
 client, and a plain Dart program can use `ratel_orm` without pulling in an HTTP
 framework. Used together, the server's startup and shutdown hooks open and close
-the driver, and dependency injection hands repositories to controllers.
+the driver, and Ratel builds the repositories, services and controllers that need
+it from their constructors.
 
 ## Quick start
 

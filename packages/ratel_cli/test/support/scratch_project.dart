@@ -14,7 +14,11 @@ import 'package:ratel_cli/src/project/runtime_compatibility.dart';
 
 final class ScratchProject {
   ScratchProject._(this.root, this.name)
-      : _analyzer = ProjectAnalyzer(root: root, sdkPath: DartSdk.root);
+      : _analyzer = ProjectAnalyzer(
+          root: root,
+          sdkPath: DartSdk.root,
+          mode: GenerationMode.build,
+        );
 
   final String root;
   final String name;
@@ -92,7 +96,6 @@ final class ScratchProject {
     final run = GenerationRun(
       analyzer: _analyzer,
       packageName: name,
-      mode: GenerationMode.build,
       runtimes: runtimes,
       entrypoint: entrypoint == null ? null : p.join(root, entrypoint),
     );

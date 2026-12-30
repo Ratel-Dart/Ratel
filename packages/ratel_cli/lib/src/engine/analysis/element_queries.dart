@@ -26,11 +26,13 @@ abstract final class ElementQueries {
             !_objectMembers.contains(getter.name),
       );
 
-  static bool canConstruct(ClassElement element) =>
+  static bool takesNoArguments(ClassElement element) =>
       !element.isAbstract &&
       element.constructors.any(
         (constructor) =>
-            constructor.isDefaultConstructor && !constructor.isPrivate,
+            constructor.isDefaultConstructor &&
+            !constructor.isPrivate &&
+            constructor.formalParameters.isEmpty,
       );
 
   static bool declaresName(DartType type) {

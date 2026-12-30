@@ -18,7 +18,7 @@ abstract final class ConstructionPlanner {
     if (element is! ClassElement || element.isAbstract || element.isSealed) {
       return (plan: null, problem: '$name is abstract');
     }
-    final constructor = _constructorOf(type);
+    final constructor = constructorOf(type);
     if (constructor == null) {
       return (plan: null, problem: '$name has no public unnamed constructor');
     }
@@ -37,7 +37,7 @@ abstract final class ConstructionPlanner {
         property: property,
         type: parameter.type,
         isRequired: parameter.isRequiredPositional || parameter.isRequiredNamed,
-        defaultValue: _default(parameter),
+        defaultValue: defaultOf(parameter),
       );
       if (property == null) {
         if (argument.isRequired) {
@@ -71,7 +71,7 @@ abstract final class ConstructionPlanner {
     );
   }
 
-  static ConstructorElement? _constructorOf(InterfaceType type) => type
+  static ConstructorElement? constructorOf(InterfaceType type) => type
       .constructors
       .where(
           (constructor) => constructor.name == 'new' && !constructor.isPrivate)
@@ -100,14 +100,21 @@ abstract final class ConstructionPlanner {
     return null;
   }
 
-  static DartObject? _default(FormalParameterElement parameter) {
+  static DartObject? defaultOf(FormalParameterElement parameter) =>
+      _declaringDefault(parameter)?.computeConstantValue();
+
+  static bool declaresDefault(FormalParameterElement parameter) =>
+      _declaringDefault(parameter) != null;
+
+  static FormalParameterElement? _declaringDefault(
+    FormalParameterElement parameter,
+  ) {
     FormalParameterElement? current = parameter;
-    while (current != null) {
-      if (current.hasDefaultValue) return current.computeConstantValue();
+    while (current != null && !current.hasDefaultValue) {
       current = current is SuperFormalParameterElement
           ? current.superConstructorParameter
           : null;
     }
-    return null;
+    return current;
   }
 }

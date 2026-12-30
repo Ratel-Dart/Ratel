@@ -141,7 +141,7 @@ void main() {
   });
 
   test('knows which controllers it can construct itself', () {
-    expect(named('ItemsController').isConstructible, isTrue);
-    expect(named('GreetingController').isConstructible, isFalse);
+    expect(named('ItemsController').takesNoArguments, isTrue);
+    expect(named('GreetingController').takesNoArguments, isFalse);
   });
 }

@@ -17,18 +17,18 @@ abstract final class ClusterNode {
     final driver = SqliteDriver.memory();
     await driver.open();
     await Migrator(driver).migrate(AppSchema.migrations);
-    final seeded = await UserRepository(driver).insert(User(
-      email: 'node@example.com',
-      name: 'Node',
-      createdAt: DateTime.utc(2026),
-    ));
-    stdout.writeln('mapped ${seeded.email} #${seeded.id}');
     final server = RatelServer(
       port: int.parse(Platform.environment['PORT'] ?? '8080'),
       shared: true,
       bindings: OrmAppBindings(driver),
       onShutdown: driver.close,
     );
+    final seeded = await Injector().get<UserRepository>().insert(User(
+          email: 'node@example.com',
+          name: 'Node',
+          createdAt: DateTime.utc(2026),
+        ));
+    stdout.writeln('mapped ${seeded.email} #${seeded.id}');
     await server.startServer();
   }
 }

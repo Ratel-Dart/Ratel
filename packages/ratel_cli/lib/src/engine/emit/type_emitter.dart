@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:analyzer/dart/element/type.dart';
 
+import '../analysis/nameable_types.dart';
 import 'import_allocator.dart';
 
 final class TypeEmitter {
@@ -11,7 +12,7 @@ final class TypeEmitter {
   String emit(DartType type) => '${nonNullable(type)}${_suffix(type)}';
 
   String nonNullable(DartType type) {
-    final alias = type.alias;
+    final alias = NameableTypes.aliasOf(type);
     if (alias != null) {
       return '${_qualified(alias.element.library.uri, alias.element.name ?? '')}'
           '${_arguments(alias.typeArguments)}';
@@ -41,7 +42,7 @@ final class TypeEmitter {
   }
 
   String _qualified(Uri library, String name) {
-    final prefix = _imports.prefixFor(library);
+    final prefix = _imports.prefixFor(library, name: name);
     return prefix == null ? name : '$prefix.$name';
   }
 

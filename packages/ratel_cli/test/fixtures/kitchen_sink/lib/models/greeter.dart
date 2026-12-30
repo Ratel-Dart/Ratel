@@ -1,5 +1,3 @@
-final class Greeter {
-  const Greeter(this.salutation);
-
-  final String salutation;
+abstract interface class Greeter {
+  String get salutation;
 }

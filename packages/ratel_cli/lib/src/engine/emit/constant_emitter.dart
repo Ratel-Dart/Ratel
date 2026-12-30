@@ -2,7 +2,7 @@ import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
-import '../analysis/json_types.dart';
+import '../analysis/nameable_types.dart';
 import 'dart_literal.dart';
 
 abstract final class ConstantEmitter {
@@ -22,7 +22,7 @@ abstract final class ConstantEmitter {
   }) {
     if (value.isNull) return 'null';
     final type = value.type;
-    if (type is! InterfaceType || !JsonTypes.isPublic(type)) return null;
+    if (type is! InterfaceType || !NameableTypes.canName(type)) return null;
     final keyword = isConst ? 'const ' : '';
     if (type.isDartCoreBool) return value.toBoolValue()?.toString();
     if (type.isDartCoreInt) return value.toIntValue()?.toString();
@@ -37,7 +37,8 @@ abstract final class ConstantEmitter {
       final constants = element.constants;
       if (index == null || index < 0 || index >= constants.length) return null;
       final constant = constants[index];
-      return constant.isPrivate ? null : '${name(type)}.${constant.name}';
+      if (constant.isPrivate) return null;
+      return '${name(type).split('<').first}.${constant.name}';
     }
     if (type.isDartCoreList || type.isDartCoreSet) {
       final items = type.isDartCoreList
@@ -77,6 +78,9 @@ abstract final class ConstantEmitter {
     final constructor = invocation.constructor;
     if (constructor.isPrivate) return null;
     if (constructor.enclosingElement.baseElement != type.element) return null;
+    final isErased = constructor.formalParameters
+        .any((parameter) => NameableTypes.isErased(parameter.type));
+    if (isErased) return null;
     final positional = _all(invocation.positionalArguments, name);
     final named = _all(invocation.namedArguments.values.toList(), name);
     if (positional == null || named == null) return null;

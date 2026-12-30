@@ -59,8 +59,8 @@ All notable changes to this project are documented here. This project follows
   To migrate:
   - Annotate each controller with `@Controller()`; `extends RatelHandler` is
     no longer needed.
-  - Register a controller that takes constructor arguments with
-    `Injector().put<C>(() => C(...))` instead of `RatelControllers.register`.
+  - Drop `RatelControllers.register`. A controller that takes constructor
+    arguments is built from them (see constructor injection above).
   - Delete the `*.ratel.dart` files and drop `build_runner` and
     `ratel_generator` from `dev_dependencies`. `ratel dev` lists any it
     finds.
@@ -72,7 +72,7 @@ All notable changes to this project are documented here. This project follows
   `RatelSession`, `QueryResult`, the database exceptions, `Db`,
   `RatelServer(database:)` and `server.db` moved to or were replaced in
   `ratel_orm`, which no longer depends on `ratel`. Open a client in `onStartup`,
-  close it in `onShutdown` and provide it through `Bindings`. The README shows
+  close it in `onShutdown` and register it in `Bindings`. The README shows
   this with `package:postgres`, and `ratel_orm`'s README shows it with
   `RatelRepository`.
 
@@ -213,6 +213,39 @@ All notable changes to this project are documented here. This project follows
   not drop them.
 
 ### Changed
+- **Constructor injection without registrations** (breaking). The `ratel` CLI
+  writes the construction of every controller and of every class of the project
+  a controller needs through its constructor, so services and repositories no
+  longer go through `Injector().put`. Register only what the app creates itself:
+  connections, configuration and the implementation of an interface. A
+  registration for a type always wins over the class Ratel would build, which is
+  how a test puts a fake in. Existing registrations keep working. What changes:
+  - A type that is not registered itself is answered by the one registered type
+    that is a subtype of it, in constructor parameters and in `Injector().get`.
+    Several such subtypes throw a `StateError` that lists them.
+  - `Injector().get<T>()` also returns the classes Ratel builds, and
+    `contains<T>()` reports whether `T` is registered or can be built.
+  - `T` and `T?` are the same type to register and to look up. `get<T?>()`
+    returns `null` when there is nothing for `T`, and a factory registered as
+    `put<T?>` is refused where `null` cannot go. `put(() => throw ...)`, which
+    names no type, throws an `ArgumentError`.
+  - `Injector.put` discards every instance that was built from the type it
+    replaces, not only the instance of that type.
+  - What `Bindings` registers ends when its server stops or fails to start, and
+    comes back when that server starts again. A server started later in the same
+    isolate never sees it. `Injector().put` anywhere else is unaffected.
+  - Controllers and the classes built for them are discarded when the last
+    server using them stops, so a server started later in the same isolate
+    builds its own.
+  - A running server keeps the injector that was ambient when it started, and
+    `Injector()` inside a factory is the injector that runs it.
+  - `startServer` checks the whole graph and reports everything missing in one
+    `StateError`, with the chain from the controller and the fix. Factories
+    that need each other fail with their chain instead of a stack overflow.
+  - `RatelRegistry.registerControllerCheck` and `verifyControllers` are gone,
+    because each server checks its own controllers. A hand-built
+    `RatelManifest` lists what to build in `providers`, and a
+    `ControllerDefinition` with `create` works as before.
 - **Errors are RFC 9457 problems** (breaking). Every error Ratel answers itself,
   a refused socket upgrade included, is now `application/problem+json` with
   `type`, `title` and `status`, a `detail` when the exception has a message of

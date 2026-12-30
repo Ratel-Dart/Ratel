@@ -5,6 +5,7 @@ import 'dart:io';
 import '../auth/jwt_authorizer.dart';
 import '../auth/jwt_validator.dart';
 import '../dependency_injector/bindings.dart';
+import '../dependency_injector/server_injection.dart';
 import '../exceptions/bad_request_exception.dart';
 import '../exceptions/http_status_exception.dart';
 import '../exceptions/method_not_allowed_exception.dart';
@@ -54,6 +55,7 @@ class RatelServer {
 
   final bool logToConsole;
 
+  late final ServerInjection _injection = ServerInjection(registry.manifest);
   HttpServer? _server;
   Router? _router;
   final List<StreamSubscription<ProcessSignal>> _signalSubs = [];
@@ -90,15 +92,25 @@ class RatelServer {
             'pass',
       );
     }
-    bindings?.dependencies();
+    _injection.bind(bindings);
   }
 
   int? get boundPort => _server?.port;
 
   Future<void> startServer() async {
     if (logToConsole) RatelLogger.attachConsole();
+    _injection.start();
+    try {
+      await _start();
+    } catch (_) {
+      _injection.release();
+      rethrow;
+    }
+  }
+
+  Future<void> _start() async {
     await onStartup?.call();
-    registry.verifyControllers();
+    _injection.verify();
     _requireAuthenticator();
 
     final jwtValidator = jwtKey != null ? JwtValidator(jwtKey!) : null;
@@ -170,7 +182,11 @@ class RatelServer {
     _signalSubs.clear();
     await _server?.close(force: force);
     _server = null;
-    await onShutdown?.call();
+    try {
+      await onShutdown?.call();
+    } finally {
+      _injection.release();
+    }
   }
 
   Future<void> _serve(
@@ -201,7 +217,12 @@ class RatelServer {
       await _refuse(request, ProblemDetails.of(const NotFoundException()));
       return;
     }
-    final ctx = RequestContext(request, registry: registry, limits: limits);
+    final ctx = RequestContext(
+      request,
+      registry: registry,
+      limits: limits,
+      injection: _injection,
+    );
     try {
       final refusal = await _authorizeSocket(route, ctx, jwtValidator);
       if (refusal != null) {
@@ -250,7 +271,12 @@ class RatelServer {
     HttpRequest request,
     List<Middleware> chain,
   ) async {
-    final ctx = RequestContext(request, registry: registry, limits: limits);
+    final ctx = RequestContext(
+      request,
+      registry: registry,
+      limits: limits,
+      injection: _injection,
+    );
     final routingError = _matchRoute(ctx);
     final response = await _runChain(ctx, chain, routingError);
     final includeBody = ctx.method != 'HEAD';

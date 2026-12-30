@@ -22,6 +22,7 @@ final class PreparedProject {
 
   static Future<PreparedProject?> prepare(
     String? entrypointArgument, {
+    required GenerationMode mode,
     required bool needsEntrypoint,
   }) async {
     final project = RatelProject.locate(Directory.current);
@@ -36,14 +37,15 @@ final class PreparedProject {
     }
     if (await PubGet.ensure(project) != 0) return null;
     Leftovers.report(project);
-    return open(project, entrypoint);
+    return open(project, entrypoint, mode);
   }
 
   static Future<PreparedProject?> open(
     RatelProject project,
     File? entrypoint,
+    GenerationMode mode,
   ) async {
-    final analyzer = ProjectAnalyzer(root: project.root, sdkPath: DartSdk.root);
+    final analyzer = _analyzer(project, mode);
     final (:runtimes, :error) = await RuntimeCompatibility.check(analyzer);
     if (runtimes == null) {
       stderr.writeln(error);
@@ -53,17 +55,19 @@ final class PreparedProject {
     return PreparedProject._(project, entrypoint, analyzer, runtimes);
   }
 
-  GenerationRun generation(GenerationMode mode) => GenerationRun(
+  static ProjectAnalyzer _analyzer(RatelProject project, GenerationMode mode) =>
+      ProjectAnalyzer(root: project.root, sdkPath: DartSdk.root, mode: mode);
+
+  GenerationRun generation() => GenerationRun(
         analyzer: analyzer,
         packageName: project.name,
-        mode: mode,
         runtimes: runtimes,
         entrypoint: entrypoint?.path,
       );
 
   Future<String?> reopen() async {
     await analyzer.dispose();
-    analyzer = ProjectAnalyzer(root: project.root, sdkPath: DartSdk.root);
+    analyzer = _analyzer(project, analyzer.mode);
     final (:runtimes, :error) = await RuntimeCompatibility.check(analyzer);
     if (runtimes != null) this.runtimes = runtimes;
     return incompatibility = error;

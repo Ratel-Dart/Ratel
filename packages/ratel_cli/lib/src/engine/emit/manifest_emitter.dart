@@ -12,6 +12,7 @@ import 'import_allocator.dart';
 import 'import_uris.dart';
 import 'json_codec_emitter.dart';
 import 'name_allocator.dart';
+import 'provider_emitter.dart';
 import 'type_emitter.dart';
 
 final class ManifestEmitter {
@@ -40,6 +41,11 @@ final class ManifestEmitter {
     final controllers = [for (final c in app.controllers) _controller(c)];
     final codecs = JsonCodecEmitter(types: _types, names: _names)
         .emit(app.dtos, app.inspections, _members);
+    final providers = ProviderEmitter(
+      types: _types,
+      names: _names,
+      members: _members,
+    ).emit(app.providers);
     final body = StringBuffer()
       ..writeln('abstract final class $className {')
       ..writeln(
@@ -50,6 +56,12 @@ final class ManifestEmitter {
       ..writeln('    jsonCodecs: [')
       ..write(codecs)
       ..writeln('    ],');
+    if (providers.isNotEmpty) {
+      body
+        ..writeln('    providers: [')
+        ..write(providers)
+        ..writeln('    ],');
+    }
     if (_entities) {
       final install = _names.allocate(['install', 'Entities']);
       body.writeln('    isolateSetup: [$install],');
@@ -76,7 +88,7 @@ final class ManifestEmitter {
     final type = _types.nonNullable(controller.element.thisType);
     final buffer = StringBuffer()
       ..writeln('      $_r.ControllerDefinition<$type>(');
-    if (controller.isConstructible) {
+    if (controller.takesNoArguments) {
       buffer.writeln('        create: $type.new,');
     }
     buffer.writeln('        routes: [');

@@ -1,5 +1,18 @@
 ## 2.0.0-dev.8 (unreleased)
 
+- The CLI generates constructor injection. It follows the constructor
+  parameters of the controllers, and the types that `Injector().get` calls name,
+  to the classes of the project and writes one typed `ProviderDefinition` per
+  class into the manifest, with the default values it can copy. It records why a
+  class cannot be built, for the startup error. Controllers without constructor
+  parameters generate the same code as before.
+- The CLI reads a project with the variables that the Dart VM declares for the
+  command: `dart.library.*`, and `dart.vm.product`, which is true only for
+  `ratel build`. A conditional import on `dart.library.io`, and a default value
+  that reads one of them, now generate the code that the compiler sees.
+- New diagnostic `ratel_dependency_cycle` for classes whose required constructor
+  parameters need each other, with the loop, unless the project registers one of
+  them with `Injector().put`.
 - The CLI generates the relations of `ratel_orm` entities. A field marked
   `@ManyToOne()` or `@OneToMany()` becomes a `RelationDefinition` in the entity
   manifest, with its foreign key worked out from the names or taken from

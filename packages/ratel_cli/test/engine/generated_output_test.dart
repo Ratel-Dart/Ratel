@@ -532,6 +532,18 @@ void main() {
       expect(body, 'Ahoy, Ada');
     });
 
+    test('gives two classes that need the same service one instance', () async {
+      Future<int> visits() async {
+        final (_, body) = await send('GET', '/greet/visits');
+        return (jsonDecode(body) as Map)['visits'] as int;
+      }
+
+      final before = await visits();
+      final (_, greeting) = await send('GET', '/greet');
+      expect(greeting, 'Ahoy, world');
+      expect(await visits(), before + 1);
+    });
+
     test('serves a controller nothing imports', () async {
       final (_, body) = await send('GET', '/health');
       expect(jsonDecode(body), {'ok': true});

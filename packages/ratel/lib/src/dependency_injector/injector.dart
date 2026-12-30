@@ -1,34 +1,26 @@
+import '../runtime/dependency_definition.dart';
+import 'injected_type.dart';
+import 'injection_container.dart';
+
 class Injector {
   static Injector ambient = Injector.scoped();
 
-  Injector.scoped();
+  Injector.scoped() : this.over(InjectionContainer());
 
-  factory Injector() => ambient;
-
-  final Map<Type, dynamic Function()> _factories = {};
-  final Map<Type, dynamic> _instances = {};
-
-  void put<T>(T Function() factory) {
-    _factories[T] = factory;
-    _instances.remove(T);
+  Injector.over(this.container) {
+    container.injector = this;
   }
 
-  bool contains<T>() => _instances.containsKey(T) || _factories.containsKey(T);
+  factory Injector() => InjectionContainer.building ?? ambient;
 
-  T get<T>() {
-    if (_instances.containsKey(T)) {
-      return _instances[T] as T;
-    } else if (_factories.containsKey(T)) {
-      T instance = _factories[T]!() as T;
-      _instances[T] = instance;
-      return instance;
-    } else {
-      throw Exception('No dependency of type $T has been registered.');
-    }
-  }
+  InjectionContainer container;
 
-  void clear() {
-    _factories.clear();
-    _instances.clear();
-  }
+  void put<T>(T Function() factory) =>
+      container.put(InjectedType<T>(), factory);
+
+  bool contains<T>() => container.contains(DependencyDefinition<T>());
+
+  T get<T>() => container.resolve(DependencyDefinition<T>()) as T;
+
+  void clear() => container.clear();
 }

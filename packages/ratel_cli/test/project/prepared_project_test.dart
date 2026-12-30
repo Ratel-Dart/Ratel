@@ -21,7 +21,11 @@ void main() {
     addTearDown(scratch.dispose);
     final project = RatelProject.locate(Directory(scratch.root))!;
     final main = File(p.join(scratch.root, 'bin', 'main.dart'));
-    final prepared = (await PreparedProject.open(project, main))!;
+    final prepared = (await PreparedProject.open(
+      project,
+      main,
+      GenerationMode.dev,
+    ))!;
     addTearDown(prepared.dispose);
     expect(prepared.incompatibility, isNull);
     expect(prepared.runtimes.orm, isTrue);
@@ -43,7 +47,7 @@ void main() {
     runtime.writeAsStringSync(compatible);
     expect(await prepared.reopen(), isNull);
     expect(await prepared.changed({main.path}), isNull);
-    final result = await prepared.generation(GenerationMode.dev).run();
+    final result = await prepared.generation().run();
     expect(result.hasErrors, isFalse);
   });
 }

@@ -43,4 +43,20 @@ void main() {
       ]),
     );
   });
+
+  test('scans every source of a project outside hidden folders', () {
+    final found = ScanScope.project(root.path)
+        .map((path) => p.split(p.relative(path, from: root.path)).join('/'));
+
+    expect(
+      found,
+      unorderedEquals([
+        'lib/src/build/ping.dart',
+        'lib/models/item.dart',
+        'bin/server.dart',
+        'bin/tools/health.dart',
+        'test/item_test.dart',
+      ]),
+    );
+  });
 }
