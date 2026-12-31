@@ -851,6 +851,9 @@ for a class that uses it.
   last of them stops and after that, until another server is created or started.
   Requests that are still running even then finish with the instances of their
   run.
+- A server that you create and never start keeps what it registered and built in
+  memory. Call `stop()` on it when you no longer need it, which also runs
+  `onShutdown`.
 - What you register with `Injector().put` outside any `Bindings` stays. Its
   instance outlives the servers too, unless its factory used something that
   belongs to one. When such an instance listens to a stream or runs a timer,
