@@ -93,6 +93,8 @@ void main() {
     const unreadable = 'cannot be read from the text of a request. Use String, '
         'int, double, num, bool, DateTime, Uri, BigInt or an enum without type '
         'parameters, or take a String and convert it in the route.';
+    const private = 'is private, so the generated route table cannot name it. '
+        'Make it public.';
     expect(result.hasErrors, isTrue);
     expect(
       {for (final diagnostic in result.diagnostics) diagnostic.code},
@@ -109,12 +111,7 @@ void main() {
           ('tags', 'List<String>?', unreadable),
           ('filter', 'Map<String, String>?', unreadable),
           ('wait', 'Duration?', unreadable),
-          (
-            'local',
-            '_Local?',
-            'is private, so the generated route table cannot name it. Make it '
-                'public.',
-          ),
+          ('local', '_Local?', private),
           (
             'secret',
             'Secret?',
@@ -125,9 +122,11 @@ void main() {
           ('spans', 'Spans?', unreadable),
           ('pair', '(int, int)?', unreadable),
           ('type', 'ContentType?', unreadable),
+          ('note', '_Note?', unreadable),
+          ('code', '_Code?', private),
         ].indexed)
           (
-            13 + index,
+            17 + index,
             'The parameter $name of RefusedController.show has type $type, '
                 'which $problem',
           ),

@@ -42,23 +42,22 @@ abstract final class ParameterTypes {
   static String? problem(ScannedParameter parameter, LibraryElement library) {
     if (!_textSources.contains(parameter.source)) return null;
     final type = parameter.type;
+    final enumeration = enumOf(parameter);
+    final isReadable = enumeration == null
+        ? _isReadable(type.extensionTypeErasure, library)
+        : enumeration.typeArguments.isEmpty;
+    if (!isReadable) {
+      return 'cannot be read from the text of a request. Use String, int, '
+          'double, num, bool, DateTime, Uri, BigInt or an enum without type '
+          'parameters, or take a String and convert it in the route';
+    }
     if (!NameableTypes.canName(type)) {
       return 'is private, so the generated route table cannot name it. Make it '
           'public';
     }
-    final enumeration = enumOf(parameter);
-    if (enumeration != null) {
-      if (!NameableTypes.canName(enumeration)) {
-        return 'stands for a private enum, so the generated route table cannot '
-            'read its values. Make the enum public';
-      }
-      if (enumeration.typeArguments.isEmpty) return null;
-    } else if (_isReadable(type.extensionTypeErasure, library)) {
-      return null;
-    }
-    return 'cannot be read from the text of a request. Use String, int, '
-        'double, num, bool, DateTime, Uri, BigInt or an enum without type '
-        'parameters, or take a String and convert it in the route';
+    if (enumeration == null || NameableTypes.canName(enumeration)) return null;
+    return 'stands for a private enum, so the generated route table cannot '
+        'read its values. Make the enum public';
   }
 
   static bool _isReadable(DartType type, LibraryElement library) =>

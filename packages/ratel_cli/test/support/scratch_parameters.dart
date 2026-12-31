@@ -179,6 +179,10 @@ import 'types.dart';
 
 enum _Local { a }
 
+class _Note {}
+
+extension type const _Code(String value) {}
+
 @Controller('/refused')
 class RefusedController {
   @Get('/:id')
@@ -193,6 +197,8 @@ class RefusedController {
     @Param() Spans? spans,
     @Param() (int, int)? pair,
     @Param() ContentType? type,
+    @Param() _Note? note,
+    @Param() _Code? code,
     @Param() String? fine,
   ) async =>
       '';
