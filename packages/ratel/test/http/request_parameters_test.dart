@@ -56,8 +56,32 @@ void main() {
       expect(coerce('on', bool), isTrue);
     });
 
+    test('parses a date-time, a URI and a BigInt', () {
+      expect(coerce('2026-01-02', DateTime), DateTime(2026, 1, 2));
+      expect(
+        coerce('2026-01-02T03:04:05Z', DateTime),
+        DateTime.utc(2026, 1, 2, 3, 4, 5),
+      );
+      expect(coerce('/a?b=c', Uri), Uri.parse('/a?b=c'));
+      expect(
+        coerce('12345678901234567890', BigInt),
+        BigInt.parse('12345678901234567890'),
+      );
+      for (final (value, type, message) in [
+        ('today', DateTime, 'must be an ISO-8601 date-time string'),
+        ('http://[', Uri, 'must be a URI string'),
+        ('1.5', BigInt, 'must be an integer'),
+      ]) {
+        expect(
+          () => coerce(value, type),
+          Rejections.only('type', message, field: 'x'),
+          reason: '$type $value',
+        );
+      }
+    });
+
     test('reads a blank value as a missing one unless it is a string', () {
-      for (final type in [int, double, num, bool]) {
+      for (final type in [int, double, num, bool, DateTime, BigInt]) {
         expect(coerce('', type), isNull, reason: '$type');
       }
       expect(coerce('', String), '');

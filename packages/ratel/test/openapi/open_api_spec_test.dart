@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 
 import '../support/fixtures/codecs/new_user_codec.dart';
 import '../support/fixtures/definitions/open_api_doc_controller_definition.dart';
+import '../support/fixtures/models/archive_status.dart';
 
 void main() {
   late Map<String, dynamic> spec;
@@ -62,6 +63,56 @@ void main() {
         'schema': {'type': 'string'},
       },
     ]);
+  });
+
+  test('describes the text a parameter accepts', () {
+    final document = OpenApiSpec.build([
+      Route(
+        method: 'GET',
+        path: '/archive',
+        handler: (ctx) async => null,
+        parameters: const [
+          RouteParameter(
+            name: 'status',
+            location: ParameterLocation.query,
+            type: ArchiveStatus,
+            enumValues: ArchiveStatus.values,
+          ),
+          RouteParameter(
+            name: 'since',
+            location: ParameterLocation.query,
+            type: DateTime,
+          ),
+          RouteParameter(
+            name: 'source',
+            location: ParameterLocation.query,
+            type: Uri,
+          ),
+          RouteParameter(
+            name: 'size',
+            location: ParameterLocation.query,
+            type: BigInt,
+          ),
+        ],
+      ),
+    ]);
+    final parameters = operation(document, '/archive')['parameters'] as List;
+
+    expect(
+      {
+        for (final parameter in parameters.cast<Map<String, dynamic>>())
+          parameter['name']: parameter['schema'],
+      },
+      {
+        'status': {
+          'type': 'string',
+          'enum': ['active', 'archived'],
+        },
+        'since': {'type': 'string', 'format': 'date-time'},
+        'source': {'type': 'string', 'format': 'uri'},
+        'size': {'type': 'integer'},
+      },
+    );
   });
 
   test('gives a body route a JSON request body named after its class', () {

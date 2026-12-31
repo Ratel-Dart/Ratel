@@ -29,6 +29,9 @@ abstract final class RequestParameters {
         const (double) => JsonValues.real(value, report),
         const (num) => JsonValues.number(value, report),
         const (bool) => JsonValues.boolean(value, report),
+        const (DateTime) => JsonValues.dateTime(value, report),
+        const (Uri) => JsonValues.uri(value, report),
+        const (BigInt) => JsonValues.bigInt(value, report),
         _ => value,
       };
 }

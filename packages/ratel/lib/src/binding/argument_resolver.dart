@@ -11,6 +11,7 @@ import '../routing/route_parameter.dart';
 import '../serialization/json_codecs.dart';
 import '../serialization/json_fields.dart';
 import '../serialization/json_mismatch.dart';
+import '../serialization/json_values.dart';
 import '../validation/field_report.dart';
 
 abstract final class ArgumentResolver {
@@ -93,7 +94,9 @@ abstract final class ArgumentResolver {
   ) {
     final at = report.field(parameter.name);
     final start = at.mark;
-    final argument = RequestParameters.coerce(value, parameter.type, at);
+    final argument = parameter.enumValues.isEmpty
+        ? RequestParameters.coerce(value, parameter.type, at)
+        : JsonValues.enumeration(parameter.enumValues)(value, at);
     if (at.failedSince(start)) return null;
     if (argument == null && parameter.isRequired) return at.missing();
     at.check(argument, parameter.constraints);
