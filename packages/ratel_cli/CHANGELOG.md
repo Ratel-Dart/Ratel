@@ -1,5 +1,7 @@
 ## 2.0.0-dev.8 (unreleased)
 
+- The routes and sockets of a `@Controller('/')` now answer. Their paths were
+  generated with two slashes, such as `//users`, so every request got a 404.
 - New diagnostic `ratel_parameter_unsupported_type` for a path, query, header or
   cookie parameter that no text can become, such as a `List<String>` or a class
   of yours. Such a route used to compile and answer 500 when the value was sent.

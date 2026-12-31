@@ -3,7 +3,7 @@ abstract final class RoutePath {
     if (prefix.isEmpty) return path;
     var base =
         prefix.endsWith('/') ? prefix.substring(0, prefix.length - 1) : prefix;
-    if (!base.startsWith('/')) base = '/$base';
+    if (base.isNotEmpty && !base.startsWith('/')) base = '/$base';
     final tail = path.startsWith('/') ? path : '/$path';
     var joined = '$base$tail';
     if (joined.length > 1 && joined.endsWith('/')) {
