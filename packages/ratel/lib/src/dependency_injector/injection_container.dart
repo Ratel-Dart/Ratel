@@ -23,7 +23,6 @@ final class InjectionContainer {
   Iterable<InjectionScope> get scopes => [root, ...live, ...stopped];
 
   void attach(InjectionScope server) {
-    live.where((other) => other.isAbandoned).toList().forEach(retire);
     if (!live.contains(server)) live.add(server);
     if (stopped.isEmpty) return;
     stopped.clear();

@@ -21,7 +21,7 @@ void main() {
     final previous = Injector.ambient;
     injector = Injector.ambient = Injector.scoped();
     addTearDown(() => Injector.ambient = previous);
-    ServerInjection.of(injector, NotesManifest.value);
+    ServerInjection.of(NotesManifest.value);
     injector.put(() => MemoryStorage('memory'));
   });
 
@@ -87,7 +87,7 @@ void main() {
   });
 
   group('an optional parameter', () {
-    setUp(() => ServerInjection.of(injector, PageManifest.value));
+    setUp(() => ServerInjection.of(PageManifest.value));
 
     test('stays null instead of getting a class nobody registered', () {
       expect(injector.get<NotePage>().notes, isNull);

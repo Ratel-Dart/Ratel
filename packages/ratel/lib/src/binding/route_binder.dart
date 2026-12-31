@@ -13,7 +13,7 @@ final class RouteBinder {
   final RatelRegistry registry;
 
   late final InjectionScope _standalone =
-      ServerInjection.of(this, registry.manifest).scope;
+      ServerInjection.of(registry.manifest).scope;
 
   InjectionScope get _injection => InjectionScope.current ?? _standalone;
 

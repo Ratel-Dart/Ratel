@@ -94,7 +94,7 @@ class RatelServer {
             'pass',
       );
     }
-    _injection = ServerInjection.of(this, this.registry.manifest, bindings);
+    _injection = ServerInjection.of(this.registry.manifest, bindings);
   }
 
   int? get boundPort => _server?.port;
