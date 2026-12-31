@@ -12,11 +12,14 @@ class RouteParameter {
 
   final List<Constraint> constraints;
 
+  final List<Enum> enumValues;
+
   const RouteParameter({
     required this.name,
     required this.location,
     required this.type,
     this.isRequired = false,
     this.constraints = const [],
+    this.enumValues = const [],
   });
 }

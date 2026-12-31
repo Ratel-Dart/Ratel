@@ -2,6 +2,8 @@ import '../routing/route.dart';
 import '../routing/route_parameter.dart';
 
 abstract final class OpenApiSpec {
+  static const _formats = {DateTime: 'date-time', Uri: 'uri'};
+
   static Map<String, dynamic> build(
     List<Route> routes, {
     String title = 'API',
@@ -69,7 +71,12 @@ abstract final class OpenApiSpec {
         'name': parameter.name,
         'in': parameter.location.name,
         'required': parameter.isRequired,
-        'schema': {'type': _schemaType(parameter.type)},
+        'schema': {
+          'type': _schemaType(parameter.type),
+          if (_formats[parameter.type] case final format?) 'format': format,
+          if (parameter.enumValues.isNotEmpty)
+            'enum': [for (final value in parameter.enumValues) value.name],
+        },
       };
 
   static String _openApiPath(String path) => path
@@ -78,7 +85,7 @@ abstract final class OpenApiSpec {
       .join('/');
 
   static String _schemaType(Type type) {
-    if (type == int) return 'integer';
+    if (type == int || type == BigInt) return 'integer';
     if (type == double || type == num) return 'number';
     if (type == bool) return 'boolean';
     return 'string';

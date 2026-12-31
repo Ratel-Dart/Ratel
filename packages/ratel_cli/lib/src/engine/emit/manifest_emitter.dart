@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/element/type.dart';
 
 import '../../project/project_runtimes.dart';
+import '../analysis/parameter_types.dart';
 import '../model/parameter_source.dart';
 import '../model/scanned_app.dart';
 import '../model/scanned_controller.dart';
@@ -146,6 +147,7 @@ final class ManifestEmitter {
     if (bound.isEmpty) return '';
     final buffer = StringBuffer()..writeln('${indent}parameters: [');
     for (final parameter in bound) {
+      final type = ParameterTypes.withoutAlias(parameter.type);
       buffer
         ..writeln('$indent  $_r.RouteParameter(')
         ..writeln(
@@ -154,8 +156,14 @@ final class ManifestEmitter {
         ..writeln(
           '$indent    location: $_r.ParameterLocation.${parameter.source.name},',
         )
-        ..writeln('$indent    type: ${_types.nonNullable(parameter.type)},')
+        ..writeln('$indent    type: ${_types.nonNullable(type)},')
         ..writeln('$indent    isRequired: ${parameter.isRequired},');
+      final enumeration = ParameterTypes.enumOf(parameter);
+      if (enumeration != null) {
+        buffer.writeln(
+          '$indent    enumValues: ${_types.nonNullable(enumeration)}.values,',
+        );
+      }
       if (parameter.constraints.isNotEmpty) {
         final constraints =
             ConstraintEmitter.list(parameter.constraints, _types);

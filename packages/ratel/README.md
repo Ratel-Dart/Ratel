@@ -142,10 +142,13 @@ are matched, in the request and in the route, and a path whose escapes do not
 decode to valid UTF-8 answers `400`. A decoded parameter can contain `/` and
 `..` (from `..%2Fsecret`), so check it before using it in a file path.
 
-A parameter typed `int`, `double`, `num` or `bool` is read by the same rules as
-a field of a [form](#json): `?active=banana` answers `400` for a `bool`, and a
-blank value (`?limit=`) counts as a missing one. A header sent more than once
-arrives as one value, joined with commas.
+A parameter can be a `String`, `int`, `double`, `num`, `bool`, `DateTime`,
+`Uri`, `BigInt` or an enum, and is read by the same rules as a field of a
+[form](#json): `?active=banana` answers `400` for a `bool`, a `DateTime` is an
+ISO-8601 string, an enum is the name of one of its values, and a blank value
+(`?limit=`) counts as a missing one. The `ratel` CLI refuses any other type,
+such as a list or a class, at build time. A header sent more than once arrives
+as one value, joined with commas.
 
 ```dart
 @Controller('/api/v1')

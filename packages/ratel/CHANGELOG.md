@@ -312,6 +312,13 @@ All notable changes to this project are documented here. This project follows
   `RatelHandler.maxBodyDrainBytes` stays as a facade over the ambient registry.
 
 ### Fixed
+- A `@PathParam`, `@Param`, `@Header` or `@CookieParam` parameter can be a
+  `DateTime`, a `Uri`, a `BigInt` or an enum. Such a route compiled before and
+  answered 500 to every request that sent the value; now a good value is read by
+  the rules of a form field and a bad one answers 400. A `typedef` of a nullable
+  type, such as `typedef MaybeCount = int?`, no longer answers 500 either.
+  `RouteParameter` takes the values of an enum as `enumValues`, and
+  `OpenApiSpec` lists them, along with the format of a `DateTime` and a `Uri`.
 - RatelServer now prints Ratel's log records to the console by default, so the
   correlation id of a 500 leads to the error and its stack trace (WARNING and
   above on stderr, the rest on stdout). If your app attaches its own handler to

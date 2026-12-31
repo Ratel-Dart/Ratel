@@ -7,6 +7,7 @@ import '../model/parameter_source.dart';
 import '../model/scanned_parameter.dart';
 import '../model/scanned_route.dart';
 import 'constraint_checks.dart';
+import 'parameter_types.dart';
 
 abstract final class RouteParameterChecks {
   static void check(
@@ -18,6 +19,15 @@ abstract final class RouteParameterChecks {
     final owner = '${controller.name}.${routes.first.methodName}';
     checkConstraints(controller, owner, routes.first.parameters, diagnostics);
     for (final parameter in routes.first.parameters) {
+      final problem = ParameterTypes.problem(parameter, controller.library);
+      if (problem != null) {
+        diagnostics.add(ElementDiagnostics.at(
+          parameter.element,
+          DiagnosticCodes.parameterUnsupportedType,
+          'The parameter ${parameter.dartName} of $owner has type '
+          '${parameter.type.getDisplayString()}, which $problem.',
+        ));
+      }
       if (parameter.source != ParameterSource.unbound) continue;
       diagnostics.add(ElementDiagnostics.at(
         parameter.element,

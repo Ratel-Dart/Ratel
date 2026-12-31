@@ -11,6 +11,7 @@ import '../support/fixtures/codecs/seat_codec.dart';
 import '../support/fixtures/codecs/ticket_codec.dart';
 import '../support/fixtures/definitions/booking_controller_definition.dart';
 import '../support/fixtures/definitions/strict_input_controller_definition.dart';
+import '../support/fixtures/models/archive_status.dart';
 import '../support/fixtures/models/booking.dart';
 import '../support/fixtures/models/seat.dart';
 import '../support/http_probe.dart';
@@ -93,6 +94,51 @@ void main() {
       expect(status, 200);
       expect(jsonDecode(body), {'session': 's1'});
     });
+  });
+
+  test('an enum parameter is read by name and refuses any other', () async {
+    final archive = RatelServer(
+      port: 0,
+      registry: RatelRegistry.fromManifest(
+        RatelManifest(
+          controllers: [
+            ControllerDefinition<Object>(
+              create: Object.new,
+              routes: [
+                RouteDefinition<Object>(
+                  method: 'GET',
+                  path: '/archive/:status',
+                  parameters: const [
+                    RouteParameter(
+                      name: 'status',
+                      location: ParameterLocation.path,
+                      type: ArchiveStatus,
+                      isRequired: true,
+                      enumValues: ArchiveStatus.values,
+                    ),
+                  ],
+                  invoke: (controller, arguments) =>
+                      '${(arguments.single as ArchiveStatus).index}',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    await archive.startServer();
+    addTearDown(() => archive.stop(force: true));
+    final client = HttpProbe(archive.boundPort!);
+
+    expect(await client.send('GET', '/archive/archived'), (200, '1'));
+    expectRejected(
+      await client.send('GET', '/archive/Archived'),
+      [('status', 'type', 'must be one of active, archived')],
+    );
+    expectRejected(
+      await client.send('GET', '/archive/%20'),
+      [('status', 'required', 'is required')],
+    );
   });
 
   group('the constraints of a parameter', () {

@@ -223,6 +223,7 @@ recognises their annotations and classes by package and name.
 | `ratel_static_route` | A route method is static. |
 | `ratel_unbound_parameter` | A route parameter has no binding annotation. |
 | `ratel_unknown_path_param` | A `@PathParam` names no `:segment` of its path. |
+| `ratel_parameter_unsupported_type` | A `@PathParam`, `@Param`, `@Header` or `@CookieParam` parameter has a type that no text can become, such as a list, a class or a generic enum, or a private type that generated code cannot name. |
 | `ratel_body_not_class` | A `@Body()` parameter is not a class, for example `int` or `Map`. |
 | `ratel_dto_not_constructible` | A class decoded from JSON has no public unnamed constructor that sets its fields, or an optional parameter has no usable default. |
 | `ratel_dto_abstract` | An abstract or sealed class without its own `toJson()` or `fromJson` travels as JSON. |
