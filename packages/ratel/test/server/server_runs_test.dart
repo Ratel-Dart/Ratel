@@ -2,17 +2,20 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ratel/ratel.dart';
+import 'package:ratel/src/dependency_injector/injection_container.dart';
 import 'package:test/test.dart';
 
 import '../support/fixtures/injection/connection.dart';
 import '../support/fixtures/injection/connection_audit.dart';
 import '../support/fixtures/injection/connection_bindings.dart';
 import '../support/fixtures/injection/disk_bindings.dart';
+import '../support/fixtures/injection/disk_storage.dart';
 import '../support/fixtures/injection/failing_bindings.dart';
 import '../support/fixtures/injection/memory_storage.dart';
 import '../support/fixtures/injection/nested_bindings.dart';
 import '../support/fixtures/injection/note_repository.dart';
 import '../support/fixtures/injection/storage.dart';
+import '../support/garbage.dart';
 import '../support/http_probe.dart';
 
 void main() {
@@ -387,6 +390,82 @@ void main() {
     expect(await row(server), (200, 'true v2'));
     expect(await row(server), (200, 'true v2'));
     expect(built, 1);
+  });
+
+  test('a server dropped before it started ends when the next one is made',
+      () async {
+    final servers = InjectionContainer.of(injector);
+    RatelServer(bindings: ConnectionBindings(), registry: RatelRegistry());
+    final dropped = servers.live.single;
+    final connection = injector.get<Connection>();
+
+    expect(await Garbage.collectUntil(() => dropped.isAbandoned), isTrue);
+    expect(injector.get<Connection>(), same(connection));
+
+    create(bindings: DiskBindings('next'));
+    expect(servers.scopes, isNot(contains(dropped)));
+    expect(injector.contains<Connection>(), isFalse);
+  });
+
+  test('a server that is kept but not started yet does not end', () async {
+    final servers = InjectionContainer.of(injector);
+    final kept = create();
+    RatelServer(registry: RatelRegistry());
+    final dropped = servers.live.last;
+
+    expect(await Garbage.collectUntil(() => dropped.isAbandoned), isTrue);
+    create(bindings: DiskBindings('next'));
+
+    expect(servers.live, hasLength(2));
+    expect(injector.contains<Connection>(), isTrue);
+    await kept.startServer();
+    expect(await row(kept), (200, 'row'));
+  });
+
+  test('the newest of two dropped servers still answers', () async {
+    final servers = InjectionContainer.of(injector);
+    RatelServer(bindings: DiskBindings('older'), registry: RatelRegistry());
+    RatelServer(bindings: DiskBindings('newer'), registry: RatelRegistry());
+
+    expect(
+      await Garbage.collectUntil(
+        () => servers.live.every((server) => server.isAbandoned),
+      ),
+      isTrue,
+    );
+    expect(injector.get<DiskStorage>().name, 'newer');
+  });
+
+  test('a running server that nothing refers to keeps its instances', () async {
+    final entered = Completer<Connection>();
+    Future<int> start() async {
+      final server = RatelServer(
+        port: 0,
+        bindings: ConnectionBindings(),
+        onStartup: open,
+        registry: RatelRegistry()
+          ..register(Route(
+            method: 'GET',
+            path: '/row',
+            handler: (ctx) async {
+              final connection = Injector().get<Connection>();
+              if (!entered.isCompleted) entered.complete(connection);
+              return Response.text(data: connection.query());
+            },
+          )),
+      );
+      await server.startServer();
+      return server.boundPort!;
+    }
+
+    final port = await start();
+    var rounds = 0;
+    await Garbage.collectUntil(() => rounds++ == 60);
+    create(bindings: DiskBindings('next'));
+
+    expect(await HttpProbe(port).send('GET', '/row'), (200, 'row'));
+    expect((await entered.future).isOpen, isTrue);
+    expect(InjectionContainer.of(injector).live, hasLength(2));
   });
 
   test('bindings that throw leave the injector as it was', () {

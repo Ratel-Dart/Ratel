@@ -9,6 +9,7 @@ import 'registration.dart';
 
 final class ServerInjection {
   ServerInjection._(
+    this._owner,
     this._manifest,
     Injector injector, {
     Iterable<Registration> bound = const [],
@@ -17,12 +18,18 @@ final class ServerInjection {
           InjectionContainer.of(injector),
           providers: ProviderIndex.of(_manifest),
           bound: bound,
+          owner: _owner,
         ) {
     scope.container.attach(scope);
   }
 
-  factory ServerInjection.of(RatelManifest manifest, [Bindings? bindings]) {
-    final injection = ServerInjection._(manifest, Injector());
+  factory ServerInjection.of(
+    Object owner,
+    RatelManifest manifest, [
+    Bindings? bindings,
+  ]) {
+    final injection =
+        ServerInjection._(WeakReference(owner), manifest, Injector());
     try {
       if (bindings != null) injection.scope.bind(bindings);
     } catch (_) {
@@ -32,6 +39,7 @@ final class ServerInjection {
     return injection;
   }
 
+  final WeakReference<Object> _owner;
   final RatelManifest _manifest;
   final InjectionScope scope;
 
@@ -44,6 +52,7 @@ final class ServerInjection {
     final run = isReady
         ? this
         : ServerInjection._(
+            _owner,
             _manifest,
             injector,
             bound: scope.registrations.map(Registration.again),

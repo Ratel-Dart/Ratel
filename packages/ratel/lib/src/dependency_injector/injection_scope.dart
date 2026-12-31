@@ -19,7 +19,9 @@ final class InjectionScope {
     this.container, {
     this.providers = const ProviderIndex.empty(),
     Iterable<Registration> bound = const [],
-  }) : _registrations = {
+    WeakReference<Object>? owner,
+  })  : _owner = owner,
+        _registrations = {
           for (final registration in bound) registration.type: registration,
         };
 
@@ -31,6 +33,7 @@ final class InjectionScope {
   final Injector injector;
   final InjectionContainer container;
   final ProviderIndex providers;
+  final WeakReference<Object>? _owner;
   final Map<InjectedType<Object?>, Registration> _registrations;
   final Map<InstanceProvider<Object?>, BuiltInstance> _instances = {};
   final List<BuiltInstance> _path = [];
@@ -40,6 +43,8 @@ final class InjectionScope {
   late final List<InjectionScope> _own = [container.root, this];
 
   Iterable<Registration> get registrations => _registrations.values;
+
+  bool get isAbandoned => !isServing && _owner != null && _owner.target == null;
 
   T run<T>(T Function() body) => _runIn(() => this, body);
 

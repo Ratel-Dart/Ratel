@@ -866,7 +866,8 @@ Servers that run at the same time can share an injector. Each one uses what its
 own `Bindings` registered and what was registered outside any `Bindings`, and
 turns to the `Bindings` of another server only for a type it has no registration
 for. Code outside the servers gets the same as the newest server that is not
-stopped, or as the last one that stopped when none is left.
+stopped, or as the last one that stopped when none is left. A server that you
+never start and no longer refer to counts as stopped once another is created.
 
 Two servers with the same `Bindings` class get an instance each: each has to open
 its own connection, and what one keeps in memory is not there in the other. To

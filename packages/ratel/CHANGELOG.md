@@ -239,8 +239,9 @@ All notable changes to this project are documented here. This project follows
     to create it before the servers and pass it to both.
   - What `Bindings` registers ends once its server has stopped, or failed to
     start, and another server of the isolate is created or started. It comes back
-    when its own server starts again, which builds new instances. `Injector().put`
-    anywhere else is unaffected.
+    when its own server starts again, which builds new instances. A server that
+    is never started and that nothing refers to any more ends the same way.
+    `Injector().put` anywhere else is unaffected.
   - Controllers and the classes built for them end the same way, after the last
     server using them has stopped.
   - A running server keeps the injector that was ambient when it started, and
